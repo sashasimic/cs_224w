@@ -1,0 +1,56 @@
+<h1>Model, timing and reproduction</h1>
+<p class="lead">Start with the forecast boundary, then identify the cohort and the one training choice changed by each study.</p>
+<section>
+  <h2>From inputs to an hourly price</h2>
+  <div class="flow">
+    <div><strong>Zone history</strong>
+      <p>A GRU reads 168 hourly steps through D−1 10:00 UTC. Full inputs contain price lags, load forecasts, weather capacity factors, temperature and net imports.</p>
+    </div>
+    <div><strong>Zone state for each hour</strong>
+      <p>Combine the history state with day inputs, past daily price curves and eight Laplacian position coordinates.</p>
+    </div>
+    <div><strong>Interconnector GAT</strong>
+      <p>Two GATv2 layers exchange information over physical interconnectors and self-loops. A prediction head estimates the transformed price residual versus the weekly reference.</p>
+    </div>
+  </div>
+  <p>The target transform is asinh(price/50). Prices are recovered in EUR/MWh for scoring. Training adds a CORE-and-other-physical-border residual-spread loss weighted by 0.5. Dropout is 0.1 and weight decay is zero.</p>
+</section>
+<section>
+  <h2>Which data is available?</h2>
+  <dl>
+    <dt>Delivery-day inputs</dt>
+    <dd>Price lags of 24 and 168 hours, load forecast, cutoff-available historical weather, imports from 48 hours earlier, and sine/cosine encodings of hour, weekday and month. Daily price curves come from D−1, D−2 and D−7.</dd>
+    <dt>JAO inputs</dt>
+    <dd>The same UTC hour 24 hours earlier. Summary and node variants use the CORE domain. Missing domain observations produce no constraint message. Summary features are standardized with training statistics and missing values become zero.</dd>
+    <dt>Cutoff and daylight saving</dt>
+    <dd>The forecast origin is D−1 10:00 UTC. UTC output keys retain 23-hour and 25-hour delivery days. The 24-hour price lag is masked where an autumn clock change could expose the delivery day’s own price.</dd>
+    <dt>Historical source vintages</dt>
+    <dd>The prepared archive does not verify when each historical load forecast or domain version was published. Day-ahead auction labels follow the preceding-day publication convention used by this branch.</dd>
+  </dl>
+</section>
+<section>
+  <h2>How to compare results</h2>
+  <div id="cohorts">
+  </div>
+  <p>MAE is pooled over valid observed zone-hours and averaged across seeds. A country with several zones contributes more zone-hours. Seed averages describe individual trained models. They are different from averaging forecasts into an ensemble.</p>
+  <p>Paired intervals use seven-day blocks across all zones, 2,000 draws and mean seed errors. CORE spread MAE pools connected CORE border-hours with valid prices on both ends.</p>
+  <p class="notice">The test period was inspected repeatedly during these follow-ups. Treat the recipe ranking as exploratory. Intervals are unadjusted for selection across multiple experiments and condition on the fitted models.</p>
+</section>
+<section>
+  <h2>Rebuild this website</h2>
+  <p>The tracked aggregate snapshot is enough. Python’s standard library builds eight self-contained pages that also work when opened from disk.</p>
+  <pre>python scripts/reports/results_web.py --output runs/web-results
+python scripts/reports/serve_reports.py --directory runs/web-results</pre>
+  <p>With local run outputs available, refresh the snapshot first.</p>
+  <pre>python scripts/reports/collect_experiments.py</pre>
+  <p>The repository guide at <code>docs/GAT_EXPERIMENTS.md</code> lists training commands, dependencies and the source module for each experiment.</p>
+</section>
+<section>
+  <h2>Trace each number</h2>
+  <p>The aggregate download records the relative source file and SHA-256 digest for each result file used in this review. Large hourly forecasts and checkpoints stay in local run directories.</p>
+  <details>
+    <summary>Source files and checksums</summary>
+    <div id="sources">
+    </div>
+  </details>
+</section>

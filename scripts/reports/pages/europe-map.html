@@ -1,0 +1,49 @@
+<h1>The European graph through time</h1>
+<p class="lead">Step through the earlier exploration of bidding zones and observed interconnectors, starting in 2016.</p>
+<p>Each slide marks a change in available zones or directed links. The geography stays fixed so the changes are easy to follow.</p>
+<div class="map-controls" aria-label="Timeline controls"><button id="map-previous" type="button">Previous</button><button id="map-next" type="button">Next</button><button id="map-play" type="button" aria-pressed="false">Play</button>
+  <label>Graph change
+    <select id="map-event">
+    </select>
+  </label>
+</div>
+<div class="map-slider"><input id="map-slider" type="range" min="0" value="0" step="1" aria-label="Graph timeline"><output id="map-counter" for="map-slider"></output>
+</div>
+<div class="map-layout">
+  <figure class="europe-map-panel">
+    <div class="map-zoom" aria-label="Map zoom controls"><button id="map-zoom-in" type="button" aria-label="Zoom in">+</button><button id="map-zoom-out" type="button" aria-label="Zoom out">−</button><button id="map-focus" type="button">Central Europe</button><button id="map-reset" type="button">Reset</button>
+    </div>
+<svg id="europe-map" xmlns="http://www.w3.org/2000/svg" viewBox="__MAP_VIEWBOX__" role="img" aria-labelledby="europe-map-title" tabindex="0"><title id="europe-map-title">European bidding zones and observed directed interconnectors</title><rect id="map-sea" x="-1000" y="-1000" width="3000" height="3000" fill="#eaf3f8"/><g id="map-geography" aria-hidden="true">__MAP_GEOGRAPHY__</g><defs id="map-arrows"></defs><g id="map-links"></g><g id="map-nodes"></g></svg>
+    <figcaption>Use Previous and Next, the slider, or the left and right arrow keys. Zoom in and drag to pan. Hover or tap a zone or link for its name.</figcaption>
+  </figure>
+<aside class="map-state" aria-label="Selected topology state">
+  <div aria-live="polite">
+    <h2 id="map-heading"></h2>
+    <p id="map-date"></p>
+    <p id="map-until" class="meta"></p>
+    <dl class="map-counts">
+      <div>
+        <dt>Bidding zones</dt>
+        <dd id="map-zone-count"></dd>
+      </div>
+      <div>
+        <dt>Directed links</dt>
+        <dd id="map-edge-count"></dd>
+      </div>
+    </dl>
+    <p id="map-selection" class="map-selection">Select a zone or link to inspect it.</p>
+  </div>
+  <div class="map-legend" aria-label="Map legend"><span><i class="map-key existing"></i>Existing</span><span><i class="map-key added"></i>Added</span><span><i class="map-key removed"></i>Removed</span>
+  </div>
+  <h3>Changes on this slide</h3>
+  <div id="map-changes">
+  </div>
+</aside>
+</div>
+<section>
+  <h2>How to read this exploration</h2>
+  <p>A directed link spans its first through last qualifying physical-flow observation in the archive, subject to both zones being active. A reported zero flow counts as an observation. Short observation gaps inside that span are bridged.</p>
+  <p>Added and removed links describe archive coverage and dated zone availability. Their dates can differ from a line’s physical commissioning or retirement. The outlines use a fixed reference geography, including when the historical DE–AT–LU node appears.</p>
+  <p>The price experiments use the fixed physical interconnector graph described in <a href="methods.html">Methods</a>. This historical timeline helps inspect how the available graph was assembled.</p>
+  <p id="map-coverage" class="meta"></p>
+</section>

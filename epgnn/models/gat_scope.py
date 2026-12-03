@@ -234,6 +234,9 @@ class GatherBatches:
         s = torch.as_tensor(np.where(ok, slots, 0))
         okt = torch.as_tensor(ok)
         xday = d["xday"][s] * okt[..., None, None]                         # (B, H, Z, F)
+        if "constraint_rows" in d:
+            rows = (d["constraint_rows"][s] * okt).to(xday.dtype)
+            xday = torch.cat([rows[..., None, None].expand(-1, -1, xday.shape[2], 1), xday], dim=-1)
         target = d["target"][s] * okt[..., None]
         mask = d["mask"][s] & okt[..., None]
         hidx = d["cutoff"][idx][:, None] + np.arange(-self.w + 1, 1)[None, :]
@@ -280,32 +283,54 @@ def price_curves(zt: tensors.ZoneTensors, lags: list[int]) -> tuple[np.ndarray, 
     return c.transpose(0, 2, 1).astype(np.float32), names
 
 
-def prepare(cfg: dict, fit_splits: list[str]) -> tuple[tensors.ZoneTensors, dict, list[str], list[str]]:
+def load_inputs(cfg: dict, features_dir=tensors.FEATURES_DIR, *, guard_price_lag24: bool = False
+                ) -> tuple[tensors.ZoneTensors, dict, list[str], list[str]]:
     hist_cols = _cols(cfg.get("history", "base"), HISTORY_SETS)
     day_cols = _cols(cfg.get("day_inputs", "own_cyclic"), DAY_SETS)
     check_day_inputs(day_cols, strict=cfg.get("strict_inputs", False))
-    zt = tensors.load(list(dict.fromkeys(hist_cols + day_cols)))
+    zt = tensors.load(list(dict.fromkeys(hist_cols + day_cols)), features_dir, guard_price_lag24=guard_price_lag24)
     ci = {c: i for i, c in enumerate(zt.cols)}
-    xh = zt.x[..., [ci[c] for c in hist_cols]]
-    xd = zt.x[..., [ci[c] for c in day_cols]]
-    fit_days = np.concatenate([zt.day_indices(sp) for sp in fit_splits])
-    fit_hours = zt.hours_of(fit_days)
-    sh = SC.ZScaler().fit(xh[fit_hours])
-    sd = SC.ZScaler().fit(xd[fit_hours])
     with np.errstate(invalid="ignore"):
         target = SC.residual_target(zt.price, zt.base)
     mask = zt.has_price & np.isfinite(target)
-    data = {"hist": torch.as_tensor(sh.transform(xh)), "xday": torch.as_tensor(sd.transform(xd)),
+    data = {"hist": zt.x[..., [ci[c] for c in hist_cols]], "xday": zt.x[..., [ci[c] for c in day_cols]],
             "target": torch.as_tensor(np.where(mask, target, 0.0).astype(np.float32)),
             "mask": torch.as_tensor(mask), "slots": zt.slots, "cutoff": zt.cutoff}
     spec = cfg.get("price_curves", False)
     if spec:
-        curves, names = price_curves(zt, CURVE_LAGS if spec is True else list(spec))
-        sc = SC.ZScaler().fit(curves[fit_days])
-        data["curves"] = torch.as_tensor(sc.transform(curves))
+        data["curves"], names = price_curves(zt, CURVE_LAGS if spec is True else list(spec))
         day_cols = day_cols + names
     zt.x = np.empty(0)  # free the raw copy
     return zt, data, hist_cols, day_cols
+
+
+def scale_inputs(zt: tensors.ZoneTensors, inputs: dict, fit_days: np.ndarray) -> tuple[dict, dict]:
+    fit_hours = zt.hours_of(fit_days)
+    data = inputs.copy()
+    stats = {}
+    for name in ("hist", "xday", "curves"):
+        if name in inputs:
+            values = inputs[name]
+            scaler = SC.ZScaler().fit(values[fit_days if name == "curves" else fit_hours])
+            data[name] = torch.as_tensor(scaler.transform(values))
+            stats[name] = {"mean": scaler.mean.tolist(), "std": scaler.std.tolist()}
+    return data, stats
+
+
+def prepare(cfg: dict, fit_splits: list[str]) -> tuple[tensors.ZoneTensors, dict, list[str], list[str]]:
+    zt, inputs, hist_cols, day_cols = load_inputs(cfg)
+    fit_days = np.concatenate([zt.day_indices(sp) for sp in fit_splits])
+    data, _ = scale_inputs(zt, inputs, fit_days)
+    return zt, data, hist_cols, day_cols
+
+
+def build_model(cfg: dict, zones: list[str], edges: np.ndarray, pe: np.ndarray | None,
+                n_hist: int, n_day: int, ext=None) -> ScopeGAT:
+    factory = ext.build if ext is not None else ScopeGAT
+    return factory(n_hist, n_day, edges, len(zones), pe, hidden=cfg.get("hidden", 64),
+                   heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), ffn=cfg.get("ffn", 128),
+                   mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1),
+                   checkpoint_scores=cfg.get("checkpoint_attention", True))
 
 
 # ---- attention diagnostic ------------------------------------------------------------------------------
@@ -441,10 +466,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str], ext=None) -> d
     graph = cfg.get("graph", "interconnects")
     edges = graphs.edges_for(graph, zones)
     pe = graphs.laplacian_pe(zones, cfg.get("pe_k", 8)) if cfg.get("positional", True) else None
-    model = (ext.build if ext is not None else ScopeGAT)(len(hist_cols), len(day_cols), edges, len(zones), pe, hidden=cfg.get("hidden", 64),
-                     heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), ffn=cfg.get("ffn", 128),
-                     mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1),
-                     checkpoint_scores=cfg.get("checkpoint_attention", True))
+    model = build_model(cfg, zones, edges, pe, len(hist_cols), len(day_cols), ext)
     extra = {"spread_pairs": torch.as_tensor(graphs.spread_pairs(zones))}
     window, bd = cfg.get("history_window", 168), cfg.get("batch_days", 16)
     fit_days = np.concatenate([zt.day_indices(sp) for sp in fit_splits])

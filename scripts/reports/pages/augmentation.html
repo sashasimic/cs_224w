@@ -1,0 +1,69 @@
+<h1>Does simulation add value?</h1>
+<p class="lead">The effect depends on the inputs and training budget. Full-input GATs benefited more from additional real-data training than from our generated price windows.</p>
+<section>
+  <h2>What changes inside an epoch?</h2>
+  <figure class="panel">
+    <div id="mixture-diagram" class="mixture-diagram">
+    </div>
+    <figcaption>Illustration per 100 original day windows. Each square is a window. Green squares are the original real data, outlined squares replay real windows, and orange squares are generated. An augmented mixture with 25 extra windows has a 20% auxiliary share.</figcaption>
+  </figure>
+</section>
+<section>
+  <h2>Full inputs with an equal-compute control</h2>
+  <p id="cohort" class="meta"></p>
+  <p>The real-replay arm and bootstrap arm both retain every real day and add about 25 windows per 100 real days. They share the same 33, 39 and 45 initial epochs by seed and the same two-epoch update schedule.</p>
+  <div class="controls">
+    <label>Metric
+      <select id="metric">
+        <option value="mae">Overall price MAE</option>
+        <option value="core_mae">CORE price MAE</option>
+        <option value="core_spread_mae">CORE border-spread MAE</option>
+      </select>
+    </label>
+  </div>
+  <figure class="panel">
+    <div id="score-effects">
+    </div>
+    <figcaption>Change from the real-only baseline for the selected metric. Lines show paired 95% intervals when available for overall price MAE.</figcaption>
+  </figure>
+  <div id="scores">
+  </div>
+  <div id="comparisons">
+  </div>
+  <p>Real replay lowered MAE by 0.187 EUR/MWh versus the original full-input baseline. It also beat bootstrap by 0.078. After excluding the first test block, that latter gap shrank to 0.045 and its interval included zero.</p>
+</section>
+<section>
+  <h2>What “generated” means in this study</h2>
+  <div class="flow">
+    <div><strong>Draw a historical block</strong>
+      <p>Sample a contiguous price pattern jointly across well-observed zones, using information available before the update.</p>
+    </div>
+    <div><strong>Adjust its calendar profile</strong>
+      <p>Recombine residual prices with a seasonal profile. Load, weather, imports and optional constraints come from the same historical donor.</p>
+    </div>
+    <div><strong>Add training windows</strong>
+      <p>Rebuild price lags, weekly residual targets and past price curves from the sampled path. Add the windows to each training epoch.</p>
+    </div>
+  </div>
+  <p>Many bootstrap windows retain their original donor prices when the seasonal profile is the same. This procedure preserves historical cross-zone price patterns, while the price adjustment can still weaken the alignment with unchanged donor fundamentals.</p>
+</section>
+<section>
+  <h2>Why the early simulation result looked stronger</h2>
+  <p>The initial study used hourly price history, price lags, calendar features and past price curves across 41 zones. Its model had no load, weather or imports. A three-epoch, seed-0 validation grid selected 20% additive Monte Carlo augmentation.</p>
+  <div id="price-only">
+  </div>
+  <p>Monte Carlo was close to the real-only updated model on the full test. An exploratory sweep then found a block-bootstrap score of 17.830 versus 17.956 for replay on that price-only cohort. The later full-input experiments changed the conclusion about which training recipe performed best.</p>
+  <details>
+    <summary>Validation grid and overnight sweep</summary>
+    <div id="validation-scores">
+    </div>
+    <p class="meta">Validation period April 2024–March 2025. One seed and three epochs per arm.</p>
+    <div id="overnight-scores">
+    </div>
+    <p class="meta">The overnight ranking is exploratory and used observed test performance.</p>
+  </details>
+</section>
+<section>
+  <h2>What happens when only the updates change?</h2>
+  <p>The later <a href="updates.html">three-seed update comparison</a> starts all arms from the same real-only checkpoint. Bootstrap scored 17.520 and replay 17.515 on the same post-update hours. Their paired interval included zero.</p>
+</section>

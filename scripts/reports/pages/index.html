@@ -1,0 +1,50 @@
+<h1>What improved the price forecast?</h1>
+<p class="lead">More training on recent real prices produced the clearest improvement. The current block-bootstrap recipe and yesterday’s JAO constraints added little once we controlled for the training budget.</p>
+<p>We predict hourly day-ahead electricity prices across European bidding zones with a shared GRU and interconnector GAT. This review follows the questions behind each experiment and provides the scores, controls and limits of the evidence.</p>
+<div class="route">
+  <article class="map-route">
+    <h2><a href="europe-map.html">Europe graph timeline</a></h2>
+    <p>Explore bidding zones and interconnectors on the map, starting in 2016. Step through 19 graph changes, zoom in, or play the timeline.</p>
+  </article>
+  <article>
+    <h2><a href="updates.html">How much recent training helps</a></h2>
+    <p>Four update epochs beat two across all three seeds. Eight had the lowest mean error, with a small, uncertain extra gain over four.</p>
+  </article>
+  <article>
+    <h2><a href="augmentation.html">Does simulation add value?</a></h2>
+    <p>Bootstrap helped a price-only model. With full inputs, extra passes on real data gave similar or better results.</p>
+  </article>
+  <article>
+    <h2><a href="constraints.html">What JAO constraints contributed</a></h2>
+    <p>Previous-day constraint nodes raised price error. Simpler zone summaries were close to the baseline.</p>
+  </article>
+  <article>
+    <h2><a href="early-stopping.html">Choosing the initial training budget</a></h2>
+    <p>A longer validation search chose epoch 54 for seed 0. The resulting refit improved on the original 33-epoch fit.</p>
+  </article>
+</div>
+<section>
+  <h2>The most recent controlled comparison</h2>
+  <p>Every model starts from its seed’s 54-epoch checkpoint. Only training at the two-month updates changes.</p>
+  <p id="overview-cohort" class="meta"></p>
+  <figure class="panel">
+    <div id="overview-effects">
+    </div>
+    <figcaption>Overall price MAE relative to two update epochs, averaged over three seeds. Lines show paired 95% intervals. An interval crossing zero includes equal error.</figcaption>
+  </figure>
+  <div id="overview-scores">
+  </div>
+  <p><a href="updates.html">Inspect seeds, delivery blocks and paired intervals</a></p>
+</section>
+<section>
+  <h2>Read the comparisons in context</h2>
+  <p>Each experiment has its own scoring cohort. The original full-input runs cover 565,320 observed zone-hours. The price-only study uses 539,016. The update study uses 502,368 hours after the first update. Headline scores across these cohorts measure different sets of forecasts.</p>
+  <p class="notice">These are exploratory follow-ups on a repeatedly inspected test period. Seed replication helps assess training variability. The weekly paired intervals capture variation across delivery days, and remain unadjusted for the many comparisons. A future period is needed to confirm a selected recipe.</p>
+</section>
+<section>
+  <h2>Continue into the data</h2>
+  <p><a href="markets.html">Compare markets with the ENTSO-E load benchmark</a>, or start with <a href="methods.html">the model and forecast timeline</a>.</p>
+
+
+__HOURLY_EXPLORER__
+</section>

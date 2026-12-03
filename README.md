@@ -4,7 +4,11 @@ A spatio-temporal graph model of European day-ahead electricity markets. Stanfor
 
 **Task.** Predict the next day's 24 hourly day-ahead prices for European bidding zones using only information available at noon the day before (gate closure). The graph has two node types: **zones** (price, load-forecast and weather history), connected by **interconnector edges** (physical flows), and **transmission constraints** from the JAO flow-based domain, each connected to the zones that load it with the PTDF as edge weight. Hypotheses: H1 the graph beats neighbours-as-features; H2 published constraints improve cross-border spread forecasts; H3 heat stress raises prices and spreads most under stress.
 
-## Current state (6 Nov 2026)
+## December GAT experiment review
+
+The adaptation and augmentation studies are documented in [GAT_EXPERIMENTS.md](docs/GAT_EXPERIMENTS.md), with an [interactive HTML review](https://jobs.ashebzukhov.com/) and a tracked [aggregate results snapshot](results/gat_experiments.json). Start there for the current results, model inputs, matched comparisons and reproduction commands. Build the website without the training archive using `python scripts/reports/results_web.py`.
+
+## Historical project baseline (6 Nov 2026)
 
 - **Data is in place.** ENTSO-E prices, load forecasts and physical flows (Jan 2016 – Oct 2026), per-zone PECD/ERA5 weather (to Sep 2026) and JAO flow-based constraints (CWE + Core, May 2015 – Oct 2026) are cleaned, documented and versioned in the bucket (see *Data*).
 - **Model tables.** `zone_nodes_hourly` and `zone_edges_hourly` are the per-(zone, hour) and per-(border, hour) inputs the model reads; `jao_cnec_hourly` supplies the constraint nodes. All three share the same zone codes (`DE_LU`, `NO_1`, `IT_NORD`, ...) and UTC hours.
@@ -75,9 +79,9 @@ scripts/datasets/datasets.py pull
 
 If `pull` fails with a permission error, your account has not been added to the bucket yet; ask Sasha.
 
-## Experiments
+## Original milestone experiments
 
-The structure is in place; only the non-trainable persistence reference runs today. A run is a config, not a branch. Every YAML in `configs/experiments/` names a model, a feature set and the splits; the checkpoints of the Methods doc are these files:
+The original milestone configurations are listed below. The December GAT study entry points, completed results and reproduction commands are in [GAT_EXPERIMENTS.md](docs/GAT_EXPERIMENTS.md). Each YAML in `configs/experiments/` names a model, a feature set and the splits.
 
 | Config | Checkpoint | Model | Status |
 |---|---|---|---|

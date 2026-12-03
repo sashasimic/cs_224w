@@ -1,0 +1,81 @@
+<h1>How much recent training helps</h1>
+<p class="lead">Increasing each two-month update from two to four epochs reduced error in every seed. Eight epochs had the lowest MAE in every seed, with a small extra gain over four.</p>
+<p>All variants share the same 54-epoch initial checkpoint within a seed, full inputs, learning rate of 0.0001, and preceding-two-month fit window. Each update continues both weights and optimizer state from the previous update.</p>
+<p id="cohort" class="meta"></p>
+<div class="controls">
+  <label>Metric
+    <select id="metric">
+      <option value="mae">Overall price MAE</option>
+      <option value="core_mae">CORE price MAE</option>
+      <option value="core_spread_mae">CORE border-spread MAE</option>
+    </select>
+  </label>
+  <label>Seed
+    <select id="seed">
+      <option value="all">Mean of seeds 0, 1 and 2</option>
+      <option value="0">Seed 0</option>
+      <option value="1">Seed 1</option>
+      <option value="2">Seed 2</option>
+    </select>
+  </label>
+  <label>Delivery block
+    <select id="block">
+      <option value="all">All post-update blocks</option>
+    </select>
+  </label>
+</div>
+<section class="chart-section">
+  <h2>Where do the extra updates help?</h2>
+  <label class="chart-mode">Plot
+    <select id="trend-mode">
+      <option value="difference">Difference from the two-epoch baseline</option>
+      <option value="absolute">Absolute MAE</option>
+    </select>
+  </label>
+  <div id="trend-legend" class="chart-toggles" aria-label="Visible training recipes">
+  </div>
+  <figure class="panel"><canvas id="block-trend" tabindex="0" role="img" aria-label="Error across delivery blocks. Click a block or use the left and right arrow keys to select it."></canvas>
+    <figcaption id="trend-caption"></figcaption>
+  </figure>
+</section>
+<div id="scores" aria-live="polite">
+</div>
+<p class="meta">A normal update contains about 60 real day windows. Two epochs use 8 optimizer steps, four use 16 and eight use 32. The two-epoch replay and 20% bootstrap arms both use 10 steps. Each extra-data arm adds about 25 windows for every 100 real ones.</p>
+<section>
+  <h2>Does the effect repeat across seeds?</h2>
+  <figure class="panel">
+    <div id="seed-plot">
+    </div>
+    <figcaption>Each numbered dot is one seed, scored over all post-update blocks using the selected metric. Left is lower error. The axis is zoomed to the observed range.</figcaption>
+  </figure>
+  <div id="seed-scores">
+  </div>
+  <p>Seed 0 selected 54 epochs by validation loss. Seeds 1 and 2 reuse that budget, with independently initialized weights and training order. Every real training day is retained.</p>
+</section>
+<section>
+  <h2>Paired uncertainty across delivery days</h2>
+  <figure class="panel">
+    <div id="update-effects">
+    </div>
+    <figcaption>Overall price MAE, all post-update blocks. Dots show the difference from the two-epoch baseline and lines show paired 95% intervals. This chart follows the seed selector.</figcaption>
+  </figure>
+  <div id="comparisons">
+  </div>
+  <p class="meta">These comparisons pool all post-update blocks. Differences are first model minus second model. Negative values favor the first model. Intervals use 2,000 moving-block draws of seven consecutive delivery days, with all zones carried together.</p>
+  <p>For the three-seed mean, four versus two epochs has an interval wholly below zero. The interval for eight versus four reaches just above zero. Added bootstrap windows and real replay are close at equal compute.</p>
+</section>
+<section>
+  <h2>The time sequence</h2>
+  <div class="flow" role="group" aria-label="Two-month update sequence">
+    <div><strong>Initial fit through March 2025</strong>
+      <p>54 passes over all available pre-test days. Predict April and May using fresh day-ahead inputs.</p>
+    </div>
+    <div><strong>Before June</strong>
+      <p>Fine-tune on April and May, then predict June and July. Actual auction prices are available for the update days.</p>
+    </div>
+    <div><strong>Before August</strong>
+      <p>Continue from the June model and fine-tune on June and July. Repeat every two months.</p>
+    </div>
+  </div>
+  <p>We score June 2025 onward here. All arms produce identical April–May forecasts because they start with the same checkpoint.</p>
+</section>

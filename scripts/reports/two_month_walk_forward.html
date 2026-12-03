@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>European day-ahead price forecasts</title>
+<style>
+:root{color-scheme:dark;--bg:#111518;--surface:#191f24;--line:#303a43;--ink:#f0f3f4;--muted:#a8b3bd;--accent:#6ee1ce}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1180px,calc(100% - 40px));margin:0 auto;padding:44px 0 50px}h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,49px);letter-spacing:-.045em;line-height:1.08}
+h2{font-size:18px;letter-spacing:-.018em}header p{margin-top:12px;color:var(--muted);max-width:74ch}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:28px}
+#run-status{border:1px solid var(--line);padding:7px 12px;border-radius:999px;color:var(--accent);font-size:13px;white-space:nowrap}
+.controls,.chart-head,.nav,.legend,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.controls{padding:14px 0;border-block:1px solid var(--line);gap:16px}
+label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+button,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:7px 10px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}button:hover:not(:disabled),select:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.tabs{margin-left:auto;gap:6px;align-self:end}button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.card,.plot,.contents{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.card{padding:13px 14px;display:grid;gap:2px;border-top:2px solid var(--model);min-width:0}
+.card span{font-size:13px;color:var(--muted)}.card strong{font-size:28px;font-weight:660;line-height:1.2;font-variant-numeric:tabular-nums}
+.card small{font-size:12px;color:var(--muted)}.plot{padding:16px}.chart-head{justify-content:space-between;align-items:flex-start;margin-bottom:12px}.chart-head p{color:var(--muted);font-size:13px}
+.legend{gap:6px;margin-bottom:6px}.legend button{font-size:12px;padding:4px 8px;color:var(--ink);border-color:var(--line)}
+.legend button[aria-pressed="false"]{opacity:.45}.dot{display:inline-block;width:8px;height:8px;background:var(--model);border-radius:50%;margin-right:6px}
+.chart{position:relative;min-height:330px}canvas{width:100%;height:330px;display:block;touch-action:pan-y}.interactive canvas{cursor:crosshair}
+.tooltip{position:absolute;z-index:2;pointer-events:none;background:#0f141a;border:1px solid #475561;border-radius:9px;padding:9px 11px;min-width:155px;max-width:230px;font-size:12px;box-shadow:0 4px 18px #0006}.tooltip div{margin-top:3px}
+#no-data{padding:16px;color:var(--muted)}.contents{margin-top:15px;padding:14px 16px;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+caption{text-align:left;font-size:16px;font-weight:650;margin-bottom:7px}
+th,td{text-align:right;padding:8px 10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}th{color:var(--muted)}
+th:first-child,td:first-child{text-align:left}td button{padding:2px 7px}.number{font-variant-numeric:tabular-nums}
+details{margin-top:15px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}details p{margin:8px 0;max-width:95ch;font-size:13px}
+details table{margin-top:8px}a{color:var(--accent)}[hidden]{display:none!important}
+@media(max-width:760px){main{width:calc(100% - 22px);padding-top:23px}header{flex-wrap:wrap;gap:10px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{margin-left:0}.contents{padding:11px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Day-ahead electricity prices</h1><p id="run-description">Loading the walk-forward results…</p></div>
+  <span id="run-status" hidden></span>
+</header>
+<div class="controls" id="controls" hidden>
+  <label>Forecast block
+    <span class="nav"><button id="previous" type="button" aria-label="Previous block">←</button><select id="block"></select><button id="next" type="button" aria-label="Next block">→</button></span>
+  </label>
+  <label>Bidding zone<select id="zone"></select></label>
+  <label id="day-control" hidden>Delivery date<select id="day"></select></label>
+  <div class="tabs" aria-label="Report view"><button id="scores" type="button" aria-pressed="true">MAE</button><button id="prices" type="button" aria-pressed="false">Hourly prices</button></div>
+</div>
+<div id="dashboard" hidden>
+  <div class="cards" id="cards"></div>
+  <section class="plot" aria-labelledby="plot-title">
+    <div class="chart-head"><div><h2 id="plot-title"></h2><p id="plot-note"></p></div></div>
+    <div class="legend" id="legend" aria-label="Visible chart series"></div>
+    <div id="plot" class="chart"><canvas id="canvas" role="img"></canvas><div id="tooltip" class="tooltip" hidden></div></div>
+    <p id="no-data" hidden>No matched price observations for this selection.</p>
+  </section>
+  <section class="contents" aria-label="Scores by zone"><table id="zone-scores"></table></section>
+  <details class="contents">
+    <summary>Paired comparisons and forecast method</summary>
+    <div id="comparisons"></div>
+    <p>All price errors use the same zone-hours with a published auction price and an available ENTSO-E load benchmark prediction. MAE averages absolute errors across seeds. The hourly chart averages predictions across seeds. From October 2025, each hourly price averages four quarter-hour auction prices.</p>
+    <p>The benchmark is a zone- and hour-specific ridge regression using earlier cleared prices, weekday, and ENTSO-E day-ahead load forecasts for the delivery day and one week earlier. It refits at each boundary using the prior 730 days. The archive contains historical load forecast vintages with unverified publication times. ENTSO-E publishes the cleared prices used as outcomes. <a href="https://eepublicdownloads.entsoe.eu/clean-documents/Transparency/MoP_Ref2_DDD_v3r4.pdf#page=54">ENTSO-E Transparency Platform definitions</a></p>
+    <p>The GAT strategies share the initial checkpoint. Expanding history refits from scratch at the boundary. Recent adaptation continues the previous checkpoint and fine-tunes on the preceding two months.</p>
+  </details>
+</div>
+</main>
+<script id="report-data" type="application/octet-stream">__WALK_FORWARD_PAYLOAD__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const models = {
+  actual: ["Auction price", "#eff1f4"],
+  frozen: ["Frozen GAT", "#aab6c5"],
+  expanding: ["Expanding history", "#f6b966"],
+  recent: ["Recent adaptation", "#56ddc9"],
+  entsoe: ["ENTSO-E load benchmark", "#c0a4ff"],
+};
+const shortDate = new Intl.DateTimeFormat("en-GB", {day:"numeric",month:"short",timeZone:"UTC"});
+const periodMonth = new Intl.DateTimeFormat("en-GB", {month:"short",year:"numeric",timeZone:"UTC"});
+const clock = new Intl.DateTimeFormat("en-GB", {hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Europe/Brussels"});
+const clockWithOffset = new Intl.DateTimeFormat("en-GB", {hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Europe/Brussels",timeZoneName:"shortOffset"});
+const number = new Intl.NumberFormat("en-GB");
+const euro = value => Number.isFinite(value) ? value.toFixed(2) : "—";
+const state = {mode:"scores", hidden:new Set(), graph:null};
+let data;
+
+function node(tag, value, parent, klass) {
+  const item = document.createElement(tag);
+  if (value !== undefined) item.textContent = value;
+  if (klass) item.className = klass;
+  if (parent) parent.append(item);
+  return item;
+}
+function option(select, value, label) {
+  const item = node("option",label,select);
+  item.value = value;
+}
+function selectedBlocks() {
+  return el("block").value === "all" ? data.blocks : [data.blocks[Number(el("block").value)]];
+}
+function selectedZones() {
+  const selection=el("zone").value;
+  return data.zones.flatMap((zone,i) =>
+    selection==="all" || selection===zone || (selection==="core" && data.core.includes(zone)) ? [i] : []);
+}
+function total(days,zones) {
+  const result = Array(data.series.length+1).fill(0);
+  for (const day of days) for (const zone of zones) {
+    day[zone].forEach((value,i)=>result[i]+=value);
+  }
+  return result;
+}
+function periods() {
+  return selectedBlocks().flatMap(block=>block.dates.map((date,i)=>({date,block,i,sums:block.daily[i]})));
+}
+function fillDays() {
+  const select=el("day");
+  const current=select.value;
+  select.replaceChildren();
+  for (const day of periods()) option(select,day.date,day.date);
+  if (Array.from(select.options).some(item=>item.value===current)) select.value=current;
+}
+function cards(days,zones) {
+  const totals=total(days.map(day=>day.sums),zones);
+  const entsoe=totals.at(-1)/totals[0];
+  const container=el("cards");
+  container.replaceChildren();
+  for (const [i,key] of data.series.entries()) {
+    const value=totals[i+1]/totals[0];
+    const card=node("div",undefined,container,"card");
+    card.style.setProperty("--model",models[key][1]);
+    node("span",models[key][0],card);
+    node("strong",euro(value),card);
+    const delta=value-entsoe;
+    const context=key==="entsoe" ? "Price MAE · EUR/MWh" :
+      (Number.isFinite(delta) ? (delta>0?"+":"")+euro(delta)+" vs benchmark" : "Price MAE · EUR/MWh");
+    node("small",context,card);
+  }
+  return totals[0];
+}
+function dailyGraph(days,zones) {
+  const rows=days.map(day=>total([day.sums],zones));
+  return {
+    ids:data.series,
+    labels:days.map(day=>shortDate.format(new Date(day.date+"T00:00:00Z"))),
+    detail:days.map(day=>day.date),
+    dates:days.map(day=>day.date),
+    values:data.series.map((_,i)=>rows.map(row=>row[0]?row[i+1]/row[0]:null)),
+  };
+}
+function hourlyGraph(day,zones) {
+  const {block,i}=day, start=block.offsets[i], stop=block.offsets[i+1];
+  const values=Array.from({length:data.series.length+1},()=>[]);
+  const labels=[], detail=[];
+  for (let hour=start;hour<stop;hour++) {
+    const ts=new Date(block.first_utc+hour*3600000);
+    labels.push(clock.format(ts));
+    detail.push(clockWithOffset.format(ts));
+    const sum=Array(values.length).fill(0);
+    let count=0;
+    for (const zone of zones) {
+      const row=block.prices[hour*data.zones.length+zone];
+      if (row.every(value=>value!==null)) {
+        count++;
+        row.forEach((value,k)=>sum[k]+=value);
+      }
+    }
+    sum.forEach((value,k)=>values[k].push(count?value/count:null));
+  }
+  return {ids:["actual",...data.series],labels,detail,values};
+}
+
+function renderLegend(ids) {
+  const legend=el("legend");
+  legend.replaceChildren();
+  for (const id of ids) {
+    const btn=node("button",undefined,legend);
+    btn.type="button";
+    const visible=!state.hidden.has(id);
+    btn.setAttribute("aria-pressed",String(visible));
+    const dot=node("span",undefined,btn,"dot");
+    dot.style.setProperty("--model",models[id][1]);
+    btn.append(models[id][0]);
+    btn.onclick=()=>{visible?state.hidden.add(id):state.hidden.delete(id);render();};
+  }
+}
+function draw() {
+  const graph=state.graph, canvas=el("canvas");
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  if (!graph||w<80||h<60) return;
+  canvas.width=w*dpr;canvas.height=h*dpr;
+  const ctx=canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
+  const visible=graph.ids.map((id,i)=>({id,values:graph.values[i]})).filter(line=>!state.hidden.has(line.id));
+  const included=visible.flatMap(line=>line.values.filter(Number.isFinite));
+  const noData=el("no-data");
+  noData.hidden=Boolean(included.length)||!visible.length;
+  if (!included.length) return;
+  const left=57,right=w-15,top=17,bottom=h-39;
+  const min=Math.min(...included,0),max=Math.max(...included,0);
+  const rough=(max-min||1)/5;
+  const power=Math.pow(10,Math.floor(Math.log10(rough)));
+  const step=([1,2,2.5,5,10].find(unit=>unit*power>=rough)||10)*power;
+  const lo=Math.floor(min/step)*step,hi=Math.max(lo+step,Math.ceil(max/step)*step);
+  const x=i=>left+(right-left)*i/Math.max(1,graph.labels.length-1);
+  const y=value=>bottom-(bottom-top)*(value-lo)/(hi-lo);
+  ctx.font="11px system-ui";
+  ctx.textAlign="right";
+  ctx.textBaseline="middle";
+  for (let tick=lo;tick<=hi+step/100;tick+=step) {
+    ctx.strokeStyle=Math.abs(tick)<step/100?"#51616e":"#303a43";
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(left,y(tick));ctx.lineTo(right,y(tick));ctx.stroke();
+    ctx.fillStyle="#a8b3bd";
+    ctx.fillText(Number(tick.toPrecision(4)).toString(),left-8,y(tick));
+  }
+  ctx.textAlign="center";
+  const jump=Math.max(1,Math.ceil((graph.labels.length-1)/Math.floor((right-left)/63||1)));
+  for (let i=0;i<graph.labels.length;i+=jump) ctx.fillText(graph.labels[i],x(i),bottom+20);
+  for (const line of visible) {
+    ctx.strokeStyle=models[line.id][1];ctx.lineWidth=line.id==="actual"?2.4:1.8;ctx.beginPath();
+    let started=false;
+    line.values.forEach((value,i)=>{
+      if (!Number.isFinite(value)) {started=false;return;}
+      if (started) ctx.lineTo(x(i),y(value)); else ctx.moveTo(x(i),y(value));
+      started=true;
+    });
+    ctx.stroke();
+  }
+  state.plot={left,right,top,bottom,visible};
+}
+function tableRow(table, values, heading) {
+  const row=node("tr",undefined,table);
+  values.forEach(value=>node(heading?"th":"td",value,row));
+  return row;
+}
+function zonesTable(days) {
+  const table=el("zone-scores");
+  table.replaceChildren();
+  node("caption","Matched MAE by bidding zone (EUR/MWh)",table);
+  tableRow(table,["Zone","Hours",...data.series.map(id=>models[id][0])],true);
+  for (const [i,zone] of data.zones.entries()) {
+    const sums=total(days.map(day=>day.sums),[i]);
+    if (!sums[0]) continue;
+    const row=tableRow(table,["",number.format(sums[0]),...sums.slice(1).map(sum=>euro(sum/sums[0]))]);
+    const button=node("button",zone,row.cells[0]);
+    button.type="button";
+    button.setAttribute("aria-pressed",String(el("zone").value===zone));
+    button.onclick=()=>{el("zone").value=zone;render();window.scrollTo({top:0,behavior:"smooth"});};
+  }
+}
+function comparisonTable() {
+  const target=el("comparisons");
+  const table=node("table",undefined,target);
+  node("caption","MAE differences on all zones (EUR/MWh)",table);
+  tableRow(table,["Comparison","Sample","Δ MAE","95% interval"],true);
+  const add=(label,scope,cmp)=>tableRow(table,[label,scope,euro(cmp.delta),cmp.ci95.map(euro).join(" to ")]);
+  for (const [id,cmp] of Object.entries(data.benchmark_comparisons))
+    add(models[id][0]+" minus ENTSO-E load benchmark","Full period",cmp);
+  for (const [ids,cmp] of Object.entries(data.gat_comparisons)) {
+    const [a,b]=ids.split("_minus_");
+    add(models[a][0]+" minus "+models[b][0],"After first block",cmp);
+  }
+}
+function render() {
+  const days=periods(),zones=selectedZones(),viewingPrices=state.mode==="prices";
+  el("day-control").hidden=!viewingPrices;
+  el("prices").setAttribute("aria-pressed",String(viewingPrices));
+  el("scores").setAttribute("aria-pressed",String(!viewingPrices));
+  const block=el("block").value;
+  el("previous").disabled=block==="all"||Number(block)===0;
+  el("next").disabled=block!=="all"&&Number(block)===data.blocks.length-1;
+  const n=cards(days,zones);
+  const day=days.find(item=>item.date===el("day").value)||days[0];
+  el("plot-title").textContent=viewingPrices?"Hourly prices":"Daily price MAE";
+  el("plot-note").textContent=viewingPrices
+    ? day.date+" · Brussels time · EUR/MWh"
+    : number.format(n)+" matched zone-hours · EUR/MWh · Click a day for hourly prices";
+  state.graph=viewingPrices?hourlyGraph(day,zones):dailyGraph(days,zones);
+  state.plot=null;
+  el("tooltip").hidden=true;
+  el("plot").classList.toggle("interactive",!viewingPrices);
+  el("canvas").setAttribute("aria-label",el("plot-title").textContent+" in euros per megawatt-hour");
+  renderLegend(state.graph.ids);
+  zonesTable(days);
+  draw();
+}
+function navigate(offset) {
+  const value=el("block").value;
+  el("block").value=String(value==="all"?0:Number(value)+offset);
+  fillDays();render();
+}
+function plotIndex(event) {
+  if (!state.plot) return -1;
+  const rect=el("canvas").getBoundingClientRect();
+  const {left,right,top,bottom}=state.plot;
+  const x=event.clientX-rect.left,y=event.clientY-rect.top;
+  return x<left||x>right||y<top||y>bottom ? -1 : Math.round((x-left)/(right-left)*(state.graph.labels.length-1));
+}
+function wire() {
+  const select=el("block");
+  option(select,"all","All blocks");
+  data.blocks.forEach((block,i)=>{
+    const first=periodMonth.format(new Date(block.dates[0]+"T00:00:00Z"));
+    const last=periodMonth.format(new Date(block.dates.at(-1)+"T00:00:00Z"));
+    option(select,String(i),first===last?first:first+" – "+last);
+  });
+  option(el("zone"),"all","All bidding zones");
+  option(el("zone"),"core","CORE");
+  data.zones.forEach(zone=>option(el("zone"),zone,zone));
+  fillDays();
+  select.onchange=()=>{fillDays();render();};
+  el("zone").onchange=el("day").onchange=render;
+  el("previous").onclick=()=>navigate(-1);
+  el("next").onclick=()=>navigate(1);
+  for (const mode of ["scores","prices"]) el(mode).onclick=()=>{state.mode=mode;render();};
+  const canvas=el("canvas"),tooltip=el("tooltip");
+  canvas.onpointerleave=()=>tooltip.hidden=true;
+  canvas.onpointermove=event=>{
+    const i=plotIndex(event);
+    if (i<0) {tooltip.hidden=true;return;}
+    tooltip.hidden=false;
+    tooltip.replaceChildren();
+    node("strong",state.graph.detail[i],tooltip);
+    for (const line of state.plot.visible) node("div",models[line.id][0]+"  "+euro(line.values[i]),tooltip);
+    const rect=canvas.getBoundingClientRect();
+    tooltip.style.left=Math.max(0,Math.min(rect.width-tooltip.offsetWidth,event.clientX-rect.left+10))+"px";
+    tooltip.style.top=Math.max(0,Math.min(rect.height-tooltip.offsetHeight,event.clientY-rect.top+10))+"px";
+  };
+  canvas.onclick=event=>{
+    const i=plotIndex(event);
+    if (i>=0 && state.mode==="scores") {
+      el("day").value=state.graph.dates[i];
+      state.mode="prices";render();
+    }
+  };
+  new ResizeObserver(draw).observe(el("plot"));
+  comparisonTable();
+}
+async function init() {
+  const raw=el("report-data");
+  const compressed=Uint8Array.from(atob(raw.textContent.trim()),c=>c.charCodeAt(0));
+  raw.remove();
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  data=await new Response(stream).json();
+  const description=el("run-description");
+  if (data.mode==="pilot") {
+    el("run-status").textContent="CPU pilot";
+    description.textContent="Nine walk-forward blocks. The GAT pilot uses one seed and one epoch per full-history fit. Use these results to inspect the experiment while the full run trains.";
+  } else if (data.mode==="smoke") {
+    el("run-status").textContent="Smoke test";
+    description.textContent="Two short forecast blocks verify the runner and report. Scores use a reduced training sample.";
+  } else {
+    el("run-status").textContent=data.seeds.length+" seeds";
+    description.textContent="Walk-forward results by delivery block and bidding zone, with an ENTSO-E load forecast benchmark.";
+  }
+  el("run-status").hidden=false;
+  el("controls").hidden=false;
+  el("dashboard").hidden=false;
+  wire();render();
+}
+init().catch(error=>{
+  console.error(error);
+  el("run-description").textContent="The report could not load. Open it in a current browser with gzip stream support.";
+});
+</script>
+</body>
+</html>

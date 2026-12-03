@@ -96,7 +96,7 @@ def fit(model: nn.Module, train_b: DayBatches, val_b: DayBatches | None, cfg: di
     model.to(dev)
     extra = {k: (v.to(dev) if isinstance(v, torch.Tensor) else v) for k, v in extra.items()}
     opt = torch.optim.Adam(model.parameters(), lr=cfg.get("lr", 1e-3), weight_decay=cfg.get("weight_decay", 0.0))
-    best, best_state, bad, hist = float("inf"), copy.deepcopy(model.state_dict()), 0, []
+    best, best_state, best_epoch, bad, hist = float("inf"), copy.deepcopy(model.state_dict()), 0, 0, []
     for ep in range(cfg.get("epochs", 50)):
         t0 = time.time()
         tr = _epoch(model, train_b, dev, extra, cfg, opt)
@@ -104,7 +104,7 @@ def fit(model: nn.Module, train_b: DayBatches, val_b: DayBatches | None, cfg: di
         hist.append({"epoch": ep + 1, "train": tr, "val": va, "seconds": round(time.time() - t0, 1)})
         print(f"  epoch {ep + 1:3d}  train {tr:.4f}  val {va:.4f}  ({time.time() - t0:.0f}s)", flush=True)
         if va < best - 1e-5:
-            best, best_state, bad = va, copy.deepcopy(model.state_dict()), 0
+            best, best_state, best_epoch, bad = va, copy.deepcopy(model.state_dict()), ep + 1, 0
         else:
             bad += 1
             if bad >= cfg.get("patience", 8):
@@ -113,7 +113,7 @@ def fit(model: nn.Module, train_b: DayBatches, val_b: DayBatches | None, cfg: di
     if run_dir is not None:
         run_dir.mkdir(parents=True, exist_ok=True)
         torch.save(best_state, run_dir / "model.pt")
-    return {"epochs": len(hist), "best_val": best, "history": hist}
+    return {"epochs": len(hist), "best_epoch": best_epoch, "best_val": best, "history": hist}
 
 
 def predict(model: nn.Module, batches: DayBatches, extra: dict, dev_name: str | None = None) -> np.ndarray:

@@ -275,8 +275,9 @@ def constraint_graph(hourly: pd.DataFrame, day_hours: np.ndarray, zone_list: lis
     ids = np.array(sorted(sub.constraint_id.unique()))
     ci = {c: i for i, c in enumerate(ids)}
     slot = {t: k for k, t in enumerate(day_hours) if t >= 0}
-    rows = sub.constraint_id.map(ci).to_numpy()
-    cols = np.array([slot[t] for t in sub.ts_utc.astype("int64")])
+    rows = sub.constraint_id.map(ci).to_numpy(dtype=np.int64)
+    timestamps = sub.ts_utc.to_numpy(dtype="datetime64[ns]").view(np.int64)
+    cols = np.array([slot[t] for t in timestamps], dtype=np.int64)
     x = np.full((len(ids), h, len(NODE_FEATURES)), np.nan, dtype=np.float32)
     x[rows, cols] = sub[NODE_FEATURES].to_numpy(dtype=np.float32)
     ptdf = np.full((len(ids), h, len(CORE_ZONES)), np.nan, dtype=np.float32)

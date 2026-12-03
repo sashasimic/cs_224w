@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthetic electricity prices</title>
+<style>
+  :root{color-scheme:dark;--bg:#111518;--panel:#1a2026;--text:#eff2f4;--dim:#a7b4bf;--line:#33414c;--mc:#68dcc6;--block:#ffbd74}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+  main{width:min(1100px,calc(100% - 36px));margin:auto;padding:42px 0 52px}h1,h2,p{margin:0}
+  h1{font-size:clamp(30px,5vw,49px);line-height:1.1;letter-spacing:-.045em}h2{font-size:18px;letter-spacing:-.015em}
+  header p,.note{color:var(--dim);margin-top:8px;max-width:86ch}.panel{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px}
+  .controls,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.controls{margin-bottom:13px}
+  label{display:grid;gap:4px;color:var(--dim);font-size:12px}select{font:inherit;font-size:14px;color:var(--text);background:#151a1f;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+  select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--mc);outline-offset:3px}
+  .legend{margin:9px 0;color:var(--dim);font-size:13px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mark);margin-right:6px}
+  .plot{position:relative}canvas{display:block;width:100%;height:295px}.tooltip{position:absolute;background:#141a20;border:1px solid var(--line);border-radius:7px;font-size:12px;padding:7px 9px;pointer-events:none;min-width:120px}
+  table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}caption{text-align:left;font-weight:650;font-size:17px;margin:0 0 7px}
+  th,td{text-align:right;border-top:1px solid var(--line);padding:7px 6px}th:first-child,td:first-child{text-align:left}th{color:var(--dim)}
+  .metrics{overflow:auto}details{margin-top:15px;color:var(--dim)}summary{color:var(--text);cursor:pointer}details p{margin-top:9px;max-width:92ch}a{color:var(--mc)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Synthetic electricity prices</h1><p id="coverage">Loading scenarios…</p></header>
+<section class="panel" aria-labelledby="paths-title" id="paths-panel" hidden>
+  <div class="controls">
+    <label>Regime <select id="regime"><option value="recent_history">Recent history</option><option value="historical_mix">Historical mix</option><option value="stress">High-price stress</option></select></label>
+    <label>Path <select id="episode"></select></label>
+    <label>Bidding zone <select id="zone"><option value="regional">Regional median</option></select></label>
+  </div>
+  <h2 id="paths-title">Simulated paths</h2>
+  <p id="path-details" class="note"></p>
+  <div class="legend">
+    <span><i class="dot" style="--mark:var(--block)"></i>Historical block bootstrap</span>
+    <span><i class="dot" style="--mark:var(--mc)"></i>Mean-reverting Monte Carlo</span>
+  </div>
+  <div class="plot"><canvas id="chart" aria-label="Simulated price paths in euros per megawatt-hour" role="img"></canvas><div id="tooltip" class="tooltip" hidden></div></div>
+</section>
+<section class="panel metrics" id="metrics-panel" hidden>
+  <table id="metrics">
+    <caption>Distribution checks</caption>
+    <thead><tr><th>Sample</th><th>Paths</th><th>Median price</th><th>P99 price</th><th>Negative zone-hours</th><th>P99 hourly move</th><th>P95 border spread</th><th>Median path level</th><th>Above stress cutoff</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p id="stress-threshold" class="note"></p>
+</section>
+<section class="panel metrics" id="correlation-panel" aria-labelledby="correlation-heading" hidden>
+  <h2 id="correlation-heading">Price correlation</h2>
+  <p class="note">Cross-zone correlations use hourly price changes. Regional persistence uses regional daily median prices one day apart.</p>
+  <div class="controls" style="margin-top:10px">
+    <label>First bidding zone <select id="pair-a"></select></label>
+    <label>Second bidding zone <select id="pair-b"></select></label>
+  </div>
+  <table id="correlation">
+    <thead><tr><th>Sample</th><th id="pair-name">Selected pair</th><th>Mean across all pairs</th><th>Mean across interconnectors</th><th>Regional daily persistence</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+<details class="panel">
+  <summary>How the paths were made</summary>
+  <p>The block bootstrap draws a contiguous history window across all zones, then adjusts for the scenario calendar. Monte Carlo combines a regional daily process with zone-level hourly processes. The mean-reverting model draws regional innovations together with full days of multizone hourly innovations, preserving coincident shocks in those draws. The inverse hyperbolic sine transform accommodates negative power prices. <a href="https://www.jstor.org/stable/10.1086/500675">Research on mean reversion and electricity spikes</a></p>
+  <p>Recent history uses the last two years before the fit cutoff. The historical mix uses the full fit period from 2019. High-price stress paths draw from the upper tenth of complete historical windows by sustained regional price. Calendar-matched observations come from the later test period and serve as a diagnostic reference.</p>
+  <p>Prices and spread magnitudes are in EUR/MWh. “Path level” is the mean of daily regional medians within one scenario. The export contains hourly synthetic prices. Paths contain regular 24-hour Brussels delivery days.</p>
+</details>
+</main>
+<script type="application/octet-stream" id="scenario-data">__SCENARIO_DATA__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let data;
+const colors=["#ffbd74","#68dcc6"], labels=["Block bootstrap","Monte Carlo"];
+let state;
+const format=new Intl.NumberFormat("en-GB",{maximumFractionDigits:2});
+const date=new Intl.DateTimeFormat("en-GB",{month:"short",day:"numeric",timeZone:"UTC"});
+function option(select,value,label) {
+  const item=document.createElement("option");
+  item.value=value;item.textContent=label;select.append(item);
+}
+function med(a) {
+  const sorted=[...a].sort((x,y)=>x-y);
+  const k=sorted.length>>1;
+  return sorted.length%2 ? sorted[k] : (sorted[k-1]+sorted[k])/2;
+}
+function fillEpisodes() {
+  el("episode").replaceChildren();
+  const regime=el("regime").value;
+  for(const [index,episode] of data.episodes.filter(e=>e.regime===regime).entries())
+    option(el("episode"),episode.id,"Path "+(index+1)+" · "+episode.start);
+}
+function draw() {
+  const entry=data.episodes[Number(el("episode").value)];
+  const chosen=el("zone").value, zone=data.zones.indexOf(chosen);
+  const values=data.prices[entry.id].map(path=>path.flat().map(row=>(zone<0?med(row):row[zone])/100));
+  const desc=entry.start+" · "+(zone<0?"Regional median":chosen)+" · EUR/MWh";
+  el("path-details").textContent=desc;
+  const canvas=el("chart"), w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  if(w<50)return;
+  canvas.width=w*dpr;canvas.height=h*dpr;
+  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
+  const left=55,right=w-12,top=12,bottom=h-38;
+  const rawMin=Math.min(0,...values.flat()),rawMax=Math.max(0,...values.flat());
+  const roughly=(rawMax-rawMin||1)/5;
+  const base=10**Math.floor(Math.log10(roughly));
+  const step=([1,2,2.5,5,10].find(x=>x*base>=roughly)||10)*base;
+  const min=Math.floor(rawMin/step)*step, max=Math.max(min+step,Math.ceil(rawMax/step)*step);
+  const x=i=>left+(right-left)*i/(values[0].length-1), y=p=>bottom-(p-min)*(bottom-top)/(max-min);
+  ctx.font="11px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";
+  for(let p=min;p<=max+step/100;p+=step){
+    ctx.strokeStyle=Math.abs(p)<step/100?"#617481":"#33414c";
+    ctx.beginPath();ctx.moveTo(left,y(p));ctx.lineTo(right,y(p));ctx.stroke();
+    ctx.fillStyle="#a7b4bf";ctx.fillText(format.format(p),left-7,y(p));
+  }
+  ctx.textAlign="center";
+  const days=data.days_per_scenario, skip=Math.max(1,Math.ceil(days/Math.max(2,Math.floor((right-left)/78))));
+  for(let d=0;d<days;d+=skip){
+    const stamp=Date.parse(entry.start+"T00:00:00Z")+86400000*d;
+    ctx.fillText(date.format(stamp),x(d*24),bottom+18);
+  }
+  values.forEach((line,i)=>{
+    ctx.strokeStyle=colors[i];ctx.lineWidth=1.7;ctx.beginPath();
+    line.forEach((price,n)=>n?ctx.lineTo(x(n),y(price)):ctx.moveTo(x(n),y(price)));
+    ctx.stroke();
+  });
+  state={values,left,right,top,bottom,entry};
+  el("tooltip").hidden=true;
+}
+function plotTooltip(event){
+  if(!state) return;
+  const rect=el("chart").getBoundingClientRect(), x=event.clientX-rect.left, y=event.clientY-rect.top;
+  const tip=el("tooltip"), {left,right,top,bottom,values,entry}=state;
+  if(x<left||x>right||y<top||y>bottom){tip.hidden=true;return;}
+  const index=Math.round((x-left)*(values[0].length-1)/(right-left));
+  const stamp=Date.parse(entry.start+"T00:00:00Z")+86400000*Math.floor(index/24);
+  tip.replaceChildren();
+  for(const message of [date.format(stamp)+" · "+String(index%24).padStart(2,"0")+":00",
+                       ...values.map((line,i)=>labels[i]+" "+format.format(line[index]))]){
+    const row=document.createElement("div");row.textContent=message;tip.append(row);
+  }
+  tip.hidden=false;
+  tip.style.left=Math.max(0,Math.min(rect.width-tip.offsetWidth,x+9))+"px";
+  tip.style.top=Math.max(0,Math.min(rect.height-tip.offsetHeight,y+9))+"px";
+}
+function samples() {
+  const metrics=data.metrics;
+  const corr=data.hourly_change_correlations;
+  const rows=[["Observed test windows",metrics.observed_test,corr.observed_test]];
+  const regimes={recent_history:"Recent history",historical_mix:"Historical mix",stress:"High-price stress"};
+  const methods={block_bootstrap:"Bootstrap",mean_reverting:"Monte Carlo"};
+  for(const [regime,label] of Object.entries(regimes))
+    for(const [method,name] of Object.entries(methods))
+      rows.push([name+" · "+label,metrics[method][regime],corr[method][regime]]);
+  return rows;
+}
+function tableRow(target,values){
+  const line=document.createElement("tr");
+  for(const value of values){
+    const td=document.createElement("td");
+    td.textContent=typeof value==="number"?format.format(value):value;
+    line.append(td);
+  }
+  target.append(line);
+}
+function table() {
+  for(const [label,r] of samples()) tableRow(el("metrics").tBodies[0],[
+    label,r.paths,r.price_p50,r.price_p99,format.format(r.negative_pct)+"%",
+    r.hourly_move_p99,r.border_spread_p95,r.regional_level_p50,
+    format.format(r.stress_threshold_exceeded_pct)+"%"
+  ]);
+  el("stress-threshold").textContent="Price metrics in EUR/MWh. Historical threshold for sustained stress "+format.format(data.stress_threshold_eur_mwh)+" EUR/MWh.";
+}
+function correlationTable() {
+  const a=data.zones.indexOf(el("pair-a").value),b=data.zones.indexOf(el("pair-b").value);
+  const body=el("correlation").tBodies[0];
+  body.replaceChildren();
+  el("pair-name").textContent=data.zones[a]+" / "+data.zones[b];
+  for(const [label,r,corr] of samples()) tableRow(body,[
+    label,corr[a][b],r.mean_move_correlation,r.connected_move_correlation,r.daily_regional_autocorrelation
+  ]);
+}
+async function init() {
+  const raw=el("scenario-data");
+  const compressed=Uint8Array.from(atob(raw.textContent.trim()),c=>c.charCodeAt(0));
+  raw.remove();
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  data=await new Response(stream).json();
+  el("coverage").textContent=data.episodes.length+" scenario calendars across "+data.zones.length+" bidding zones, fitted on observed prices through "+data.fit_end+".";
+  for(const zone of data.zones) for(const id of ["zone","pair-a","pair-b"]) option(el(id),zone,zone);
+  if(data.zones.includes("DE_LU")) {
+    el("zone").value="DE_LU";
+    el("pair-a").value="DE_LU";
+  }
+  el("pair-b").value=data.zones.includes("FR")?"FR":data.zones[1];
+  el("regime").onchange=()=>{fillEpisodes();draw();};
+  el("episode").onchange=draw;
+  el("zone").onchange=draw;
+  el("pair-a").onchange=el("pair-b").onchange=correlationTable;
+  el("chart").onpointermove=plotTooltip;
+  el("chart").onpointerleave=()=>el("tooltip").hidden=true;
+  for(const id of ["paths-panel","metrics-panel","correlation-panel"]) el(id).hidden=false;
+  table();correlationTable();fillEpisodes();draw();
+  new ResizeObserver(draw).observe(el("chart"));
+}
+init().catch(error=>{
+  console.error(error);
+  el("coverage").textContent="The report could not load. Open it in a current browser with gzip stream support.";
+});
+</script>
+</body>
+</html>

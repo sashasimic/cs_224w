@@ -178,18 +178,20 @@ class Extension:
         self.c = constraint_config(cfg)
         self.stats: dict = {}
 
-    def prepare(self, cfg, zt, data, day_cols, fit_days):
+    def load(self, zt, path):
         cols = ["ts_utc"] + K.NODE_FEATURES + [f"ptdf_{z}" for z in K.CORE_ZONES]
-        hourly = pd.read_parquet(FEATURES_DIR / "constraints_hourly.parquet", columns=cols)
+        hourly = pd.read_parquet(path, columns=cols)
         x, p, valid, row = build_store(hourly, np.asarray(zt.hours, dtype=np.int64), self.c["lag_hours"])
         del hourly
         self.store = {"x": x, "p": p, "valid": valid}
         self.core_idx = np.array([K.CORE_ZONES.index(z) if z in K.CORE_ZONES else -1 for z in zt.zones])
-        ch = torch.as_tensor(row.astype(np.float32))[:, None, None].expand(-1, data["xday"].shape[1], 1)
-        data["xday"] = torch.cat([ch, data["xday"]], dim=-1).contiguous()
         self.stats = {"store_hours": int(x.shape[0]), "max_constraints_per_hour": int(x.shape[1]),
                       "grid_hours_with_constraints": int((row > 0).sum()), "store_mb": round((x.nbytes + p.nbytes) / 2**20)}
         print(f"  constraints: {self.stats}", flush=True)
+        return torch.from_numpy(row)
+
+    def prepare(self, cfg, zt, data, day_cols, fit_days):
+        data["constraint_rows"] = self.load(zt, FEATURES_DIR / "constraints_hourly.parquet")
         return ["constraint_store_row"] + day_cols
 
     def build(self, n_hist, n_day, edges, n_zones, pe, **kw):

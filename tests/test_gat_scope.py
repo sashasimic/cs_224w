@@ -118,8 +118,9 @@ class TestPipelineGraphs(unittest.TestCase):
 
 def fake_tensors(first_day: str, n_days: int, z: int = 2) -> tensors.ZoneTensors:
     """A ZoneTensors over n_days Brussels delivery days whose price encodes (day, local hour, zone)."""
-    lo = pd.Timestamp(first_day, tz="Europe/Brussels").tz_convert("UTC")
-    hi = (pd.Timestamp(first_day, tz="Europe/Brussels") + pd.Timedelta(days=n_days)).tz_convert("UTC")
+    day = pd.Timestamp(first_day)
+    lo = day.tz_localize("Europe/Brussels").tz_convert("UTC")
+    hi = (day + pd.Timedelta(days=n_days)).tz_localize("Europe/Brussels").tz_convert("UTC")
     ts = pd.date_range(lo, hi, freq="h", inclusive="left")
     loc = ts.tz_convert("Europe/Brussels")
     dd = loc.strftime("%Y-%m-%d").to_numpy()
@@ -130,7 +131,8 @@ def fake_tensors(first_day: str, n_days: int, z: int = 2) -> tensors.ZoneTensors
         slots[i, :c] = np.arange(f, f + c)
     day_no = np.searchsorted(days, dd).astype(np.float32)
     price = (1000 * day_no[:, None] + 10 * loc.hour.to_numpy()[:, None] + np.arange(z)[None, :]).astype(np.float32)
-    return tensors.ZoneTensors(hours=ts.asi8, zones=[f"Z{i}" for i in range(z)], cols=[], x=np.zeros((len(ts), z, 0)),
+    hours = ts.to_numpy(dtype="datetime64[ns]").view(np.int64)
+    return tensors.ZoneTensors(hours=hours, zones=[f"Z{i}" for i in range(z)], cols=[], x=np.zeros((len(ts), z, 0)),
                                price=price, has_price=np.ones_like(price, bool), base=price, days=days,
                                slots=slots, cutoff=np.zeros(len(days), np.int64))
 

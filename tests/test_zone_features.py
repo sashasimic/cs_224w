@@ -23,7 +23,7 @@ def frame(first_day: str, n_days: int) -> pd.DataFrame:
     ts = pd.date_range(lo, hi, freq="h", inclusive="left")
     n = pd.DataFrame({"zone": "Z", "ts_utc": ts,
                       "delivery_date": ts.tz_convert("Europe/Brussels").strftime("%Y-%m-%d")})
-    stamp = (ts.asi8 // 3_600_000_000_000).astype("float64")
+    stamp = (ts.to_numpy(dtype="datetime64[ns]").view(np.int64) // 3_600_000_000_000).astype("float64")
     for c in ZF.WEATHER:
         n[c] = stamp
         n[f"{c}_lag24"] = n[c].shift(24)
@@ -42,8 +42,9 @@ class TestCutoffSafeWeather(unittest.TestCase):
         for first in ("2024-01-10", "2024-03-28", "2024-07-10", "2024-10-25"):    # incl. both DST changes
             n = frame(first, 6)
             ZF.add_weather(n)
-            cutoff = (pd.to_datetime(n.delivery_date, utc=True) - pd.Timedelta(days=1)
-                      + pd.Timedelta(hours=ZF.CUTOFF_UTC)).astype("int64") // 3_600_000_000_000
+            cutoff_dates = (pd.to_datetime(n.delivery_date, utc=True) - pd.Timedelta(days=1)
+                            + pd.Timedelta(hours=ZF.CUTOFF_UTC))
+            cutoff = cutoff_dates.to_numpy(dtype="datetime64[ns]").view(np.int64) // 3_600_000_000_000
             src = n.temp_pw_asof
             ok = src.notna()
             self.assertTrue(ok.iloc[72:].all())

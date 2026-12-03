@@ -1,0 +1,31 @@
+.map-controls { display:flex; flex-wrap:wrap; gap:.5rem; align-items:end; margin-top:1.5rem; }
+.map-controls button { cursor:pointer; }
+.map-controls label { flex:1 1 15rem; }
+.map-slider { display:flex; gap:.7rem; align-items:center; margin:.9rem 0; }
+.map-slider input { flex:1; min-width:0; padding:0; accent-color:var(--good); }
+.map-slider output { font-size:.875rem; min-width:3rem; text-align:right; }
+.map-layout { display:grid; grid-template-columns:minmax(0,1fr) 16rem; gap:1rem; align-items:start; }
+.europe-map-panel { position:relative; margin:0; overflow:hidden; border-radius:.6rem; border:1px solid var(--line); background:#eaf3f8; }
+.europe-map-panel figcaption { padding:.8rem; background:var(--panel); border-top:1px solid var(--line); }
+#europe-map { display:block; width:100%; height:auto; aspect-ratio:400 / 421; outline-offset:-3px; }
+#europe-map.pannable { cursor:grab; touch-action:none; }
+#europe-map.dragging { cursor:grabbing; }
+.map-zoom { position:absolute; top:.5rem; left:.5rem; right:.5rem; display:flex; flex-wrap:wrap; gap:.3rem; z-index:1; }
+.map-zoom button { font-size:.875rem; min-height:40px; padding:.25rem .5rem; background:#18232e; cursor:pointer; }
+.map-state { border:1px solid var(--line); border-radius:.6rem; padding:1rem; background:var(--panel); }
+.map-state h2 { font-size:1.2rem; letter-spacing:-.02em; }
+.map-state h3 { font-size:1rem; margin-top:1.3rem; letter-spacing:0; }
+.map-counts { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; margin:1rem 0; }
+.map-counts dt { font-size:.875rem; font-weight:400; color:var(--muted); margin:0; }
+.map-counts dd { font-size:1.65rem; font-weight:650; color:var(--ink); }
+.map-legend { display:flex; flex-wrap:wrap; gap:.35rem 1rem; font-size:.875rem; }
+.map-legend span { display:flex; gap:.35rem; align-items:center; }
+.map-key { width:20px; border-top:3px solid #4e7082; display:inline-block; }
+.map-key.added { border-color:#20b78f; }.map-key.removed { border-color:#ff9975; border-top-style:dashed; }
+.map-selection { min-height:3rem; }
+#map-changes { font-size:.875rem; overflow-wrap:anywhere; }
+#map-changes details { margin:.5rem 0; }
+#map-changes summary { min-height:36px; }
+#map-changes ul { padding-left:1.2rem; margin:.35rem 0; }
+.map-controls button:disabled,.map-zoom button:disabled { opacity:.45; cursor:default; }
+@media(max-width:700px) { .map-layout { grid-template-columns:1fr; }.map-controls label { flex-basis:100%; } }

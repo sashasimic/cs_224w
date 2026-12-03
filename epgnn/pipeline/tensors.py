@@ -27,6 +27,10 @@ H = 25
 CUTOFF_UTC = 10
 
 
+def forecast_origins(days: np.ndarray) -> pd.DatetimeIndex:
+    return pd.to_datetime(days, utc=True) - pd.Timedelta(days=1) + pd.Timedelta(hours=CUTOFF_UTC)
+
+
 @dataclass
 class ZoneTensors:
     hours: np.ndarray
@@ -49,7 +53,8 @@ class ZoneTensors:
         return s[s >= 0]
 
 
-def load(cols: list[str], features_dir: Path = FEATURES_DIR) -> ZoneTensors:
+def load(cols: list[str], features_dir: Path = FEATURES_DIR, *,
+         guard_price_lag24: bool = False) -> ZoneTensors:
     need = ["zone", "ts_utc", "delivery_date", "price", "has_price", "price_lag24", "price_lag168"]
     df = pd.read_parquet(features_dir / "zone_features_hourly.parquet", columns=list(dict.fromkeys(need + cols)))
     df = df.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
@@ -57,27 +62,33 @@ def load(cols: list[str], features_dir: Path = FEATURES_DIR) -> ZoneTensors:
     z = len(zones)
     t = len(df) // z
     assert t * z == len(df), "not a complete (zone, hour) grid"
-    hours = df.ts_utc.astype("int64").to_numpy()[:t]
-    assert (df.ts_utc.astype("int64").to_numpy().reshape(z, t) == hours).all(), "zones do not share the hour grid"
+    hour_grid = df.ts_utc.to_numpy(dtype="datetime64[ns]").view(np.int64).reshape(z, t)
+    hours = hour_grid[0].copy()
+    assert (hour_grid == hours).all(), "zones do not share the hour grid"
 
     def grid(c: str, dtype=np.float32) -> np.ndarray:
         return df[c].to_numpy(dtype=dtype, na_value=np.nan if dtype == np.float32 else False).reshape(z, t).T
 
-    x = np.stack([grid(c) for c in cols], axis=-1) if cols else np.zeros((t, z, 0), np.float32)
+    dd = df.delivery_date.to_numpy()[:t]
+    lag24 = grid("price_lag24")
+    if guard_price_lag24:
+        source_day = (pd.to_datetime(hours, unit="ns", utc=True) - pd.Timedelta(hours=24))
+        source_day = source_day.tz_convert("Europe/Brussels").strftime("%Y-%m-%d").to_numpy()
+        lag24 = np.where((source_day < dd)[:, None], lag24, np.nan)
+    x = (np.stack([lag24 if c == "price_lag24" else grid(c) for c in cols], axis=-1)
+         if cols else np.zeros((t, z, 0), np.float32))
     price = grid("price")
     has_price = grid("has_price", bool) & np.isfinite(price)
     base = grid("price_lag168")
-    lag24 = grid("price_lag24")
     base = np.where(np.isnan(base), lag24, base)
     base = np.where(np.isnan(base), 0.0, base).astype(np.float32)
 
-    dd = df.delivery_date.to_numpy()[:t]
     days, first = np.unique(dd, return_index=True)
     slots = np.full((len(days), H), -1, dtype=np.int64)
     counts = np.diff(np.append(first, t))
     for i, (f, c) in enumerate(zip(first, counts)):
         slots[i, :c] = np.arange(f, f + c)
-    cut = (pd.DatetimeIndex(pd.to_datetime(days, utc=True)) - pd.Timedelta(days=1) + pd.Timedelta(hours=CUTOFF_UTC)).asi8
+    cut = forecast_origins(days).to_numpy(dtype="datetime64[ns]").view(np.int64)
     cutoff = np.searchsorted(hours, cut, side="right") - 1
     return ZoneTensors(hours=hours, zones=zones, cols=list(cols), x=x, price=price, has_price=has_price,
                        base=base, days=days.astype(str), slots=slots, cutoff=cutoff)

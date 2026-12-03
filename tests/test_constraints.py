@@ -72,7 +72,8 @@ class TestReferenceInvariance(unittest.TestCase):
         self.assertFalse(np.allclose(ra.jao_tightness, rb.jao_tightness))
 
     def test_constraint_graph(self):
-        hours = np.array(self.base.ts_utc.drop_duplicates().astype("int64").tolist() + [-1] * 19, dtype=np.int64)
+        timestamps = self.base.ts_utc.drop_duplicates().to_numpy(dtype="datetime64[ns]").view(np.int64)
+        hours = np.array(timestamps.tolist() + [-1] * 19, dtype=np.int64)
         zones = sorted(C.CORE_ZONES + ["NO_1"])
         ga, gb = C.constraint_graph(self.base, hours, zones), C.constraint_graph(self.shifted, hours, zones)
         np.testing.assert_array_equal(ga["edges"], gb["edges"])
@@ -80,6 +81,12 @@ class TestReferenceInvariance(unittest.TestCase):
         np.testing.assert_allclose(ga["ptdf"], gb["ptdf"], atol=1e-5)
         self.assertEqual(ga["reference"], "rest")
         self.assertFalse((ga["edges"][0] == zones.index("NO_1")).any())          # only Core zones get edges
+
+    def test_constraint_graph_without_domain(self):
+        hours = np.full(25, -1, dtype=np.int64)
+        graph = C.constraint_graph(self.base, hours, C.CORE_ZONES)
+        self.assertEqual(graph["x"].shape, (0, 25, len(C.NODE_FEATURES)))
+        self.assertEqual(graph["edges"].shape, (2, 0))
 
     def test_catalog_summary(self):
         cat = pd.DataFrame({"constraint_id": [f"c{i}" for i in range(40)]})

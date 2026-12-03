@@ -1,0 +1,30 @@
+<h1>Choosing the initial training budget</h1>
+<p class="lead">A longer validation search found its best loss at epoch 54. Refitting for that many epochs improved seed 0’s test MAE from 17.665 to 17.443.</p>
+<p id="cohort" class="meta"></p>
+<figure class="panel">
+  <div class="legend"><span class="train">Training loss</span><span class="validation">Validation loss</span>
+  </div>
+<canvas id="loss-chart" aria-label="Training and validation loss over 79 epochs" role="img"></canvas>
+  <figcaption id="loss-caption"></figcaption>
+</figure>
+<p>The search stopped after 25 consecutive epochs without an improvement of at least 0.00001, with a maximum of 250 epochs. The original search had a 50-epoch cap and patience of eight.</p>
+<div id="scores">
+</div>
+<div id="comparisons">
+</div>
+<section>
+  <h2>What data selected the epoch?</h2>
+  <div class="flow">
+    <div><strong>Train through March 2024</strong>
+      <p>Fit weights and scalers on the pretrain and train partitions.</p>
+    </div>
+    <div><strong>Validate through March 2025</strong>
+      <p>Measure loss on the next year. Epoch 54 had the lowest validation loss. Search ended at epoch 79.</p>
+    </div>
+    <div><strong>Refit through March 2025</strong>
+      <p>Initialize again with seed 0 and train on all pre-test days for 54 epochs. Then evaluate two-month updates on the test period.</p>
+    </div>
+  </div>
+  <p>The validation loss combines absolute error in the transformed weekly price residual with a border-spread term weighted by 0.5. Test tables report MAE in EUR/MWh. Their numeric scales differ.</p>
+  <p>This experiment uses one seed. The subsequent <a href="updates.html">update study</a> fixes this 54-epoch budget for three seeds, so it measures training variability under that chosen budget.</p>
+</section>

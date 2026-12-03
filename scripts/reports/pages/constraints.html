@@ -1,0 +1,65 @@
+<h1>What JAO constraints contributed</h1>
+<p class="lead">The previous day’s constraint-node messages increased price error. Reducing the domain to six summaries per zone brought performance close to the original GAT.</p>
+<section>
+  <h2>How the graph receives JAO information</h2>
+  <label class="chart-mode">Representation
+    <select id="constraint-view">
+      <option value="baseline">Baseline zone graph</option>
+      <option value="nodes">Additional constraint nodes</option>
+      <option value="summaries">Summaries on zone nodes</option>
+    </select>
+  </label>
+  <figure class="panel"><canvas id="constraint-diagram" role="img" aria-label="Schematic comparing a zone graph, added constraint nodes and JAO summaries"></canvas>
+    <figcaption id="constraint-caption"></figcaption>
+  </figure>
+</section>
+<p id="cohort" class="meta"></p>
+<div class="controls">
+  <label>Metric
+    <select id="metric">
+      <option value="mae">Overall price MAE</option>
+      <option value="core_mae">CORE price MAE</option>
+      <option value="core_spread_mae">CORE border-spread MAE</option>
+    </select>
+  </label>
+</div>
+<figure class="panel">
+  <div id="score-effects">
+  </div>
+  <figcaption>Change from the real-only baseline for the selected metric. Lines show paired 95% intervals when available for overall price MAE.</figcaption>
+</figure>
+<div id="scores">
+</div>
+<section>
+  <h2>Two ways to represent the same lagged domain</h2>
+  <div class="flow">
+    <div><strong>JAO flow-based domain</strong>
+      <p>The same UTC hour, 24 hours earlier. CORE constraints are available from June 2022, with gaps.</p>
+    </div>
+    <div><strong>Constraint nodes</strong>
+      <p>Eight RAM and capacity-derived features per node. PTDFs connect exposed CORE zones to the constraint attention layer.</p>
+    </div>
+    <div><strong>Zone summaries</strong>
+      <p>Exposed-constraint count, minimum RAM ratio, weighted tightness, AMR share, grid-only minimum margin and grid-only tightness.</p>
+    </div>
+  </div>
+  <p>Both representations enter the full-input GAT. The six summaries are additional zone features. The node model sends a learned message into zone states before interconnector attention.</p>
+</section>
+<section>
+  <h2>What the paired comparisons support</h2>
+  <div id="comparisons">
+  </div>
+  <p>The small spread-MAE reduction with constraint nodes was within sampling uncertainty. The summaries-versus-baseline price interval also included zero.</p>
+</section>
+<section>
+  <h2>Possible explanations to investigate</h2>
+  <ul>
+    <li><strong>Age of the domain.</strong> The forecast uses yesterday’s constraints. About 26% of same-hour test-day constraints were absent the previous day in a follow-up diagnostic.
+    </li>
+    <li><strong>Economic relevance.</strong> The extract has presolved constraints and capacity margins. Binding flags and shadow prices are unavailable, so attention must infer which limits affect prices.
+    </li>
+    <li><strong>Message aggregation.</strong> The node branch adds a message whenever a CORE zone has an exposed constraint. That can introduce noisy information into an already effective price model.
+    </li>
+  </ul>
+  <p>These are hypotheses. The runs establish the effect of these particular lagged representations. Timing verification and a future evaluation period would be needed to assess a delivery-day domain recipe.</p>
+</section>

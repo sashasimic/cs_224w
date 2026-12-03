@@ -1,0 +1,26 @@
+<h1>ENTSO-E benchmark by market</h1>
+<p class="lead">The original recent-window GAT had lower price MAE than the ENTSO-E load benchmark in all 29 scored markets.</p>
+<p>The benchmark is a local price ridge model using ENTSO-E day-ahead load forecasts and lagged prices. ENTSO-E cleared auction prices supply the targets. This page covers the original full-input GAT and the earlier price-only bootstrap model.</p>
+<div class="controls">
+  <label>Model
+    <select id="market-model">
+      <option value="recent_gat_">Original full-input recent GAT</option>
+      <option value="bootstrap_gat_">Earlier price-only bootstrap GAT</option>
+    </select>
+  </label>
+  <label>Order
+    <select id="market-order">
+      <option value="name">Market name</option>
+      <option value="delta">Largest MAE improvement</option>
+    </select>
+  </label>
+</div>
+<p id="market-cohort" class="meta" aria-live="polite"></p>
+<div id="market-scores">
+</div>
+<p class="meta">Δ MAE is GAT minus benchmark error. The signed average forecast gap is mean GAT forecast minus benchmark forecast. Market scores pool observed zone-hours equally, including multi-zone countries. A dash indicates no matched score.</p>
+<section>
+  <h2>Interpretation of the benchmark</h2>
+  <p>The ridge fits one model per bidding zone and local hour using the preceding 730 days at each boundary. Inputs include weekday, price curves from D−1, D−2, D−3 and D−7, and load-forecast curves from D and D−7.</p>
+  <p>Prepared load data has no verified historical publication timestamps. The benchmark comparison inherits that source-vintage limitation. The latest update-budget variants have separate results on the <a href="updates.html">update comparison page</a>.</p>
+</section>
