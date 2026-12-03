@@ -1,0 +1,278 @@
+{
+  "graphs": 4800,
+  "mean_neighbour_share": 1.0,
+  "mean_uniform_share": 0.08787878787878788,
+  "lift": 11.379310344827587,
+  "by_zone": [
+    {
+      "zone": "AT",
+      "self_weight": 0.20100860595703124,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "BA",
+      "self_weight": 0.49269287109375,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "BE",
+      "self_weight": 0.26210843404134115,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "BG",
+      "self_weight": 0.23353317260742187,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "CH",
+      "self_weight": 0.33164405822753906,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "CZ",
+      "self_weight": 0.23287986755371093,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "DE_LU",
+      "self_weight": 0.24296661376953124,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.25
+    },
+    {
+      "zone": "DK_1",
+      "self_weight": 0.19082735697428385,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "DK_2",
+      "self_weight": 0.2617272440592448,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "EE",
+      "self_weight": 0.39880414326985675,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.045454545454545456
+    },
+    {
+      "zone": "ES",
+      "self_weight": 0.4694557189941406,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.045454545454545456
+    },
+    {
+      "zone": "FI",
+      "self_weight": 0.3242422739664714,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "FR",
+      "self_weight": 0.2979610188802083,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "GB",
+      "self_weight": 0.40023656209309894,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "GR",
+      "self_weight": 0.35828125,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "HR",
+      "self_weight": 0.2674885050455729,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "HU",
+      "self_weight": 0.20293415069580079,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "IE_SEM",
+      "self_weight": 0.7332931518554687,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.022727272727272728
+    },
+    {
+      "zone": "IT_CALA",
+      "self_weight": 0.3320368957519531,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.045454545454545456
+    },
+    {
+      "zone": "IT_CNOR",
+      "self_weight": 0.3111438496907552,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.045454545454545456
+    },
+    {
+      "zone": "IT_CSUD",
+      "self_weight": 0.2839901733398438,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "IT_NORD",
+      "self_weight": 0.3851488494873047,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.11363636363636363
+    },
+    {
+      "zone": "IT_SARD",
+      "self_weight": 0.4911719767252604,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.022727272727272728
+    },
+    {
+      "zone": "IT_SICI",
+      "self_weight": 0.5494560750325521,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.022727272727272728
+    },
+    {
+      "zone": "IT_SUD",
+      "self_weight": 0.2746545664469401,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "LT",
+      "self_weight": 0.2848944346110026,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "LV",
+      "self_weight": 0.3339994812011719,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.045454545454545456
+    },
+    {
+      "zone": "ME",
+      "self_weight": 0.3494763692220052,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "MK",
+      "self_weight": 0.33268956502278646,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "NL",
+      "self_weight": 0.22756319681803386,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.11363636363636363
+    },
+    {
+      "zone": "NO_1",
+      "self_weight": 0.27964149475097655,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "NO_2",
+      "self_weight": 0.2887689208984375,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.13636363636363635
+    },
+    {
+      "zone": "NO_3",
+      "self_weight": 0.27727920532226563,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "NO_4",
+      "self_weight": 0.30847264607747393,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "NO_5",
+      "self_weight": 0.3485105895996094,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "PL",
+      "self_weight": 0.35923759460449217,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.11363636363636363
+    },
+    {
+      "zone": "PT",
+      "self_weight": 0.4821448262532552,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.022727272727272728
+    },
+    {
+      "zone": "RO",
+      "self_weight": 0.2818935394287109,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "RS",
+      "self_weight": 0.2073974863688151,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.1590909090909091
+    },
+    {
+      "zone": "SE_1",
+      "self_weight": 0.3192078399658203,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    },
+    {
+      "zone": "SE_2",
+      "self_weight": 0.24875345865885418,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "SE_3",
+      "self_weight": 0.26581204732259117,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.11363636363636363
+    },
+    {
+      "zone": "SE_4",
+      "self_weight": 0.2842898813883464,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.11363636363636363
+    },
+    {
+      "zone": "SI",
+      "self_weight": 0.25441271464029946,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.09090909090909091
+    },
+    {
+      "zone": "SK",
+      "self_weight": 0.2820221455891927,
+      "neighbour_share_of_cross": 1.0,
+      "uniform_neighbour_share": 0.06818181818181818
+    }
+  ]
+}

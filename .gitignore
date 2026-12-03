@@ -19,10 +19,11 @@ venv/
 .ipynb_checkpoints/
 
 # Experiment outputs
-runs/
+# runs/ is tracked on this branch: predictions, attention and weights (every file < 3 MB)
 checkpoints/
 *.ckpt
 *.pt
+!/runs/**/*.pt
 
 # Local scratch
 /tmp/

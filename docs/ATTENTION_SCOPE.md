@@ -18,11 +18,59 @@ Start with [OVERVIEW.md](OVERVIEW.md): task, data, decisions, models and results
 | `figures/` | Figure scripts and outputs: data (`d*`), JAO (`j*`), results (`r*`), model schematics (`m*`, `line/L*`). |
 | `scripts/build/` | `build_model_dataset.py`, which builds the node and edge tables from ENTSO-E v1.2, weather and the Core JAO views, and `download_entsoe_ext.py`, which reads the token from `ENTSOE_API_KEY`. |
 
+## Getting the data
+
+Everything comes from the team bucket. Ask Sasha for access, then run `gcloud auth application-default login` once.
+
+1. **Pull the five pinned datasets** (about 940 MB) into `datasets/`:
+
+   ```bash
+   python scripts/datasets/datasets.py pull
+   ```
+
+   This fetches the model tables `zone_nodes_hourly` and `zone_edges_hourly`, and the built feature tables `zone_features_hourly`, `constraints_hourly` and `constraint_catalog`. With the feature tables you don't need the JAO views or a pipeline rebuild.
+2. **Link the feature tables to where the code reads them:**
+
+   ```bash
+   mkdir -p features/v1 && for f in zone_features_hourly constraints_hourly constraint_catalog; do ln -sf ../../datasets/${f}_v1.0.parquet features/v1/$f.parquet; done
+   ```
+
+3. **For the figure scripts only,** link the model tables as well:
+
+   ```bash
+   mkdir -p data/model && ln -sf ../../datasets/zone_nodes_hourly_v1.0.parquet data/model/nodes_hourly.parquet && ln -sf ../../datasets/zone_edges_hourly_v1.0.parquet data/model/edges_hourly.parquet
+   ```
+
+## What's already here
+
+- **`runs/<experiment>/`** holds every run's outputs:
+  - `pred_{val,test}.npy` (fine-tuned) and `pred_*_static.npy` (fit once)
+  - `model.pt`, plus `model_rolled.pt` after the last monthly fine-tune
+  - `attention.json`
+
+  These are enough to remake the result figures (`python figures/make_result_figures.py`) and the bootstraps (`PYTHONPATH=. python -m epgnn.bootstrap A B`) without retraining.
+- **`results/<experiment>.json`** holds the metrics and the config of each run.
+
 ## Running it
 
-1. **Get the data.** Pull it from the bucket with `python scripts/datasets/datasets.py pull`.
-2. **Build the features.** Run `PYTHONPATH=. python -m epgnn.pipeline.build --jao-dir <path to jao_core_hourly_views>`. Add `--skip-jao` if you don't have the JAO views.
-3. **Run an experiment.** Run `PYTHONPATH=. python -m epgnn.run configs/experiments/c3s_gat_interconnects_curves_rolling.yaml`.
-4. **Run the tests.** Run `PYTHONPATH=. python -m pytest tests`.
+- **Rerun an experiment:**
 
-The figure scripts read the model tables from `data/model/{nodes,edges}_hourly.parquet` at the repo root. That folder is gitignored.
+  ```bash
+  PYTHONPATH=. python -m epgnn.run configs/experiments/c3s_gat_interconnects_curves_rolling.yaml
+  ```
+
+  This overwrites `runs/<name>/` and `results/<name>.json`.
+- **Rebuild the features instead of pulling them:**
+
+  ```bash
+  PYTHONPATH=. python -m epgnn.pipeline.build --jao-dir <jao_core_hourly_views>
+  ```
+
+  This needs Arsen's Core JAO views. `--skip-jao` leaves the `jao_*` columns empty, so the c4s (H2) arms can't run.
+- **Run the tests:**
+
+  ```bash
+  PYTHONPATH=. python -m pytest tests
+  ```
+
+- **Known gap:** the LEAR baseline numbers in `figures/data/baselines_mae.csv` (static fit 20.67 test, refit monthly 18.43) came from a script that isn't in the repo yet.
