@@ -114,6 +114,23 @@ Rules that keep the three model families comparable:
 
 Ownership for the milestone: A owns `data/` + `metrics.py` + `models/xgb.py` (checkpoint 1); B `models/encoders.py` + `models/gat.py` + `train.py` (checkpoint 3); C `data/graph.py` constraint part + `models/hetero.py` (checkpoint 4b).
 
+### Link capacity ablation (not a checkpoint)
+
+These runs are kept out of the checkpoint table on purpose. They are not a new model: they take one row of that table, `c3_gat_hourmix_pair`, and add one input to its links, to ask a single question (H2 in its simplest form): does knowing a link's capacity for the delivery day help?
+
+`edge_capacity` adds three link features next to the lagged flows: JAO's maximum bilateral exchange (`maxbex`) in both directions and a 0/1 "has a capacity" column. `maxbex` exists for the Core borders from June 2022; the 0/1 column covers every other link and the years before. JAO publishes it at 10:30 local time on D-1 (Core Publication Tool handbook v2.2), before the cutoff, and derives it from the capacities handed to the auction. The edge table has no publication time per hour, so the delivery-hour version is conditional on on-time publication; the 24-hour-lag version is safe under any reading.
+
+| Config | Capacity on the links | Core MAE, val / test | Core spread MAE, val / test | All-zone test MAE |
+|---|---|---|---|---|
+| `c3_gat_hourmix_pair` | none (the baseline, from the table above) | 20.19 / 20.50 | 13.90 / 12.12 | 18.53 |
+| `c3_gat_hourmix_pair_cap` | of the delivery hour | 20.01 / 20.16 | 13.95 / 12.07 | 18.44 |
+| `c3_gat_hourmix_pair_cap_lag24` | of 24 hours earlier (published on D-2) | 20.03 / 20.05 | 13.97 / 12.11 | 18.37 |
+| `c3_gat_hourmix_pair_cap_scrambled` | control: capacity days permuted, same values and 0/1 column | 20.04 / 20.13 | 13.94 / 12.06 | 18.42 |
+
+Single seed, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the results files), spreads over Core-Core borders.
+
+Result: the capacity values add nothing. The real capacity and the scrambled control differ by 0.03 in Core MAE, far inside the 0.5 that single-seed variants of this model span. All three runs beat the baseline on Core MAE by 0.15 to 0.19 on validation and 0.34 to 0.45 on test, but the control gains the same, so that comes from the 0/1 column or the random start, not from the capacity, and one seed cannot tell those two apart. Spread MAE and spread F1 do not move.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
