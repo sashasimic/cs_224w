@@ -33,8 +33,16 @@ Link features (edge_feats: flows, off by default): every link carries the lagged
                   message for that pair; a zone sums the messages of its links
 On the shuffled graph each link gets the feature series of a random real link.
 
+Link capacity (edge_capacity, off by default; needs edge_feats: flows): three more link features from JAO's
+maximum bilateral exchange (features.EDGE_CAPACITY; Core borders from June 2022) - the capacity in both
+directions and a 0/1 "has a capacity" column, which also covers the other borders and the years before.
+  edge_capacity: day        the capacity of the delivery hour itself, published on D-1 before the cutoff
+  edge_capacity: lag24      the capacity 24 hours earlier (published on D-2): the strictly safe version
+  edge_capacity: scrambled  control: days permuted, so the values and the 0/1 column stay but say nothing about the day
+
 Config keys: as gru_mlp plus graph, graph_seed (seed of the shuffled graph; the model seed by default),
-heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), edge_feats ("none"), message ("gat").
+heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), edge_feats ("none"), message ("gat"),
+edge_capacity ("none").
 A longer history is just history_window (168 by default): the window still ends at the cutoff and only
 reaches further back.
 """
@@ -199,13 +207,16 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
         extra["zone_pe"] = torch.as_tensor(G.laplacian_pe(zones, cfg["zone_pe"]))
 
     edge_feats, message, edge_dim = cfg.get("edge_feats", "none"), cfg.get("message", "gat"), 0
-    if edge_feats not in ("none", "flows") or message not in ("gat", "pair"):
-        raise ValueError(f"unknown edge_feats {edge_feats!r} or message {message!r}")
+    capacity = cfg.get("edge_capacity", "none")
+    if edge_feats not in ("none", "flows") or message not in ("gat", "pair") or capacity not in G.CAPACITY_MODES:
+        raise ValueError(f"unknown edge_feats {edge_feats!r}, message {message!r} or edge_capacity {capacity!r}")
+    if capacity != "none" and edge_feats != "flows":
+        raise ValueError("edge_capacity needs edge_feats: flows")
     if edge_feats == "flows":
         if graph not in ("interconnects", "shuffled"):
             raise ValueError("edge_feats: flows needs graph: interconnects or shuffled")
         hours, hidx = _hour_index({**fit_raw, **ev_raw}, zones)
-        ex = G.edge_inputs(zones, hours, shuffled=graph == "shuffled", seed=graph_seed)
+        ex = G.edge_inputs(zones, hours, shuffled=graph == "shuffled", seed=graph_seed, capacity=capacity)
         fit_rows = np.unique(np.concatenate([hidx[sp][hidx[sp] >= 0] for sp in fit_splits]))
         ex = SC.ZScaler().fit(ex[fit_rows]).transform(ex)             # statistics from the fit hours only; missing -> 0
         extra["edge_x"], edge_dim = torch.as_tensor(ex), ex.shape[-1]
@@ -231,7 +242,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
     info.update(n_params=sum(p.numel() for p in model.parameters()), graph=graph, **graph_info,
                 zone_pe=cfg.get("zone_pe", 0), time_encoding=cfg.get("time_encoding", "raw"),
                 hour_mixer=cfg.get("hour_mixer", "none"), history_window=cfg.get("history_window", 168),
-                edge_feats=edge_feats, message=message)
+                edge_feats=edge_feats, message=message, edge_capacity=capacity)
     run.info = info  # type: ignore[attr-defined]
 
     out = {}

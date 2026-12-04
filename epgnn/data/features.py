@@ -39,9 +39,16 @@ FEATURE_SETS: dict[str, list[str]] = {
 EDGE_FEATURES = ["flow_phys_lag48", "flow_phys_lag168", "flow_sched_lag24", "maxbex"]
 EDGE_OUTCOMES = ["flow_phys", "flow_sched"]
 # Link columns known at the cutoff for every hour of day D: flows observed two and seven days back, and the
-# exchange scheduled for the same hour of D-1 (a result of the D-2 auction). maxbex is left out: the dataset
-# doc could not verify that it is published before gate closure, and it exists for Core borders only.
+# exchange scheduled for the same hour of D-1 (a result of the D-2 auction). maxbex is not in this list, see
+# EDGE_CAPACITY.
 EDGE_KNOWN_AT_CUTOFF = ["flow_phys_lag48", "flow_phys_lag168", "flow_sched_lag24"]
+# Capacity of a link for the delivery hour itself (opt-in: edge_capacity in the gat config). maxbex is JAO's
+# maximum bilateral exchange, computed from the capacities handed to the auction and published at 10:30 local
+# time on D-1 (JAO Core Publication Tool handbook v2.2, section 5.6): an input of the auction, not a result,
+# 30 minutes (winter) to 90 minutes (summer) before the cutoff. It is kept apart from EDGE_KNOWN_AT_CUTOFF
+# because the table has no publication time per hour, so late or corrected publications cannot be ruled out:
+# results that use the day-D value are conditional on on-time publication. Core borders only, from June 2022.
+EDGE_CAPACITY = ["maxbex"]
 
 
 def day_d_columns(feature_set: str) -> list[str]:
