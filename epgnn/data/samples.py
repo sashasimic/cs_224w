@@ -62,23 +62,49 @@ def build(split: str, zones: list[str] | None = None) -> Samples:
 
 
 def day_inputs(s: Samples, cols: list[str]) -> np.ndarray:
-    """Per-hour day-D inputs, (n, H, len(cols)); NaN where the slot does not exist."""
-    n = tables.nodes().set_index(["zone", "ts_utc"])
+    """Per-hour day-D inputs, (n, H, len(cols)); NaN where the slot does not exist.
+
+    A column the node table does not have comes from the engineered table (tables.engineered), and
+    "has:<col>" is 1.0 where <col> has a value at that hour, 0.0 where it has none.
+
+    On the 25-hour day of the autumn clock change the last slot is 24 elapsed hours after the first, so a
+    24-hour lag in that slot is a value of day D itself; for price_lag24 it is the day's own first price,
+    a target. Every column in features.LAG24_COLUMNS takes the value of the slot before it there (the last
+    hour of D-1). The statistics of yesterday's prices (features.PRICE_D1) are built from the day's
+    price_lag24 values and so include that price on every slot of such a day: they are rebuilt from the 24
+    slots that do read D-1.
+    """
+    n = tables.nodes()
+    source = [c[len(F.HAS):] if c.startswith(F.HAS) else c for c in cols]
+    extra = tuple(dict.fromkeys(c for c in source if c not in n.columns))
+    frame = n[["zone", "ts_utc"] + list(dict.fromkeys(c for c in source if c in n.columns))]
+    if extra:
+        frame = pd.concat([frame, tables.engineered(extra)], axis=1)
+    frame = frame.set_index(["zone", "ts_utc"])
     out = np.full((len(s), H, len(cols)), np.nan, dtype="float32")
     zone_rep = np.repeat(s.zone, H)
     ts = pd.to_datetime(s.hours.ravel(), utc=True)
     valid = s.hours.ravel() >= 0
     keys = pd.MultiIndex.from_arrays([zone_rep[valid], ts[valid]])
-    vals = F.as_float(n.reindex(keys), cols)
+    vals = F.as_float(frame.reindex(keys), source)
+    for j, c in enumerate(cols):
+        if c.startswith(F.HAS):
+            vals[:, j] = np.isfinite(vals[:, j])
     flat = out.reshape(-1, len(cols))
     flat[valid] = vals
-    if "price_lag24" in cols:
-        # On the 25-hour day of the autumn clock change the last slot is 24 elapsed hours after the first, so
-        # its price_lag24 is the day's own first price: a target. Use the last price of D-1 instead, which is
-        # what the slot before it holds.
-        j = cols.index("price_lag24")
-        rows, slots = np.nonzero((s.hours >= 0) & (s.hours - 24 * HOUR_NS >= s.hours[:, :1]))
-        out[rows, slots, j] = out[rows, slots - 1, j]
+    rows, slots = np.nonzero((s.hours >= 0) & (s.hours - 24 * HOUR_NS >= s.hours[:, :1]))   # 25th slot of a 25-hour day
+    for j, c in enumerate(source):
+        if c in F.LAG24_COLUMNS:
+            out[rows, slots, j] = out[rows, slots - 1, j]
+    d1 = [c for c in cols if c in F.PRICE_D1]
+    if d1 and len(rows):
+        lag = out[..., cols.index("price_lag24")] if "price_lag24" in cols else day_inputs(s, ["price_lag24"])[..., 0]
+        long = np.unique(rows)
+        p = pd.DataFrame(lag[long, :24])                      # slots 0..23 of a 25-hour day read the 24 hours of D-1
+        stats = {"price_d1_mean": p.mean(axis=1), "price_d1_min": p.min(axis=1), "price_d1_max": p.max(axis=1),
+                 "price_d1_std": p.std(axis=1)}
+        for c in d1:
+            out[long, :, cols.index(c)] = stats[c].to_numpy(dtype="float32")[:, None]
     return out
 
 

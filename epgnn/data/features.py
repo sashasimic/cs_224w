@@ -28,11 +28,49 @@ HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "t
 # Never an input for day D: outcomes of day D itself.
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
+# ---- engineered zone columns of zone_features_hourly (built by epgnn.pipeline on branch skl) --------
+# Same rows as zone_nodes_hourly plus 40 derived columns; samples.day_inputs fetches a column from there
+# when a feature set names one that the node table does not have.
+HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
+# Observed weather that is known at the cutoff for every hour of day D: the same clock hour one day back
+# where that hour was over by the cutoff, two days back otherwise. The cutoff-safe replacement of the
+# lag-24 weather in OWN.
+WEATHER_ASOF = ["temp_pw_asof", "temp_anom_asof", "wind_cf_asof", "solar_cf_asof"]
+OWN_ASOF = ["price_lag24", "price_lag168", "load_fc"] + WEATHER_ASOF + ["net_import_lag48"] + CALENDAR
+# Yesterday's prices (auction results of D-2, known at the cutoff): their daily statistics, the change on
+# last week, the mean over all zones and over the zone's neighbours.
+PRICE_D1 = ["price_d1_mean", "price_d1_min", "price_d1_max", "price_d1_std"]
+PRICE_CONTEXT = ["price_wk_change"] + PRICE_D1 + ["europe_price_lag24", "price_lag24_vs_europe", "nb_price_lag24"]
+# Shape of the load forecast: last week's, the change on it, the hourly ramp and the level within day D.
+LOAD_SHAPE = ["load_fc_lag168", "load_fc_wk_change", "load_fc_ramp", "load_fc_day_rel"]
+ENGINEERED = PRICE_CONTEXT + LOAD_SHAPE + ["heat_stress", "is_weekend"]
+# Exposure of a Core zone to the flow-based constraints: how many load it and how tight they are. NaN
+# outside Core and before June 2022, hence the has: column in the feature sets. The _lag24 versions
+# describe the domain of D-1 and are known at the cutoff. The plain versions describe the domain of day D:
+# JAO publishes it at 10:30 local time on D-1 (see EDGE_CAPACITY), an auction input, not a result, but
+# without a publication time per hour, so a run that uses them is conditional on on-time publication.
+JAO_EXPOSURE = ["jao_n_exposed", "jao_min_ram_exposed", "jao_tightness",
+                "jao_amr_share_exposed", "jao_min_ram_grid_exposed", "jao_tightness_grid"]
+JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
+# Columns built from a 24-hour lag. On the 25-hour day of the autumn clock change their last slot would
+# read day D's own first hour; samples.day_inputs gives that slot the previous slot's value (and rebuilds
+# PRICE_D1, which is computed from the day's price_lag24 values, from the 24 slots that do read D-1).
+LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
+                 "nb_price_lag24"] + JAO_EXPOSURE_LAG24
+# Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
+# observed after the cutoff. The day-D JAO exposure is in the list on the condition stated above.
+ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + JAO_EXPOSURE
+                        + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]])
+
 FEATURE_SETS: dict[str, list[str]] = {
     "calendar": CALENDAR,
     "own": OWN,
     "own+jao": OWN + JAO_SUMMARIES,
     "own+weather_perfect": OWN + WEATHER_PERFECT,
+    "own_asof": OWN_ASOF,
+    "own_asof+engineered": OWN_ASOF + ENGINEERED,
+    "own_asof+engineered+jao_lag24": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]],
+    "own_asof+engineered+jao_day": OWN_ASOF + ENGINEERED + JAO_EXPOSURE + [HAS + JAO_EXPOSURE[0]],
 }
 
 # ---- edge columns of zone_edges_hourly --------------------------------------------------------------

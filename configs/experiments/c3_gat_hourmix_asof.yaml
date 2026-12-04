@@ -1,0 +1,22 @@
+# c3_gat_hourmix on the engineered zone table (zone_features_hourly): the same model with the four lag-24 weather
+# inputs replaced by the cutoff-safe versions (*_asof: 24 h back where that hour was over by the cutoff, 48 h back
+# otherwise). Same layers and parameter count; the cross-hour layer still reads the same 7 columns.
+model: gat
+feature_set: own_asof
+graph: interconnects
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+hour_mixer: bigru
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 8
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size

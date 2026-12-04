@@ -13,6 +13,21 @@ def nodes() -> pd.DataFrame:
     return df.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
 
 
+@lru_cache(maxsize=4)
+def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
+    """Columns of zone_features_hourly (the engineered zone table built by epgnn.pipeline on branch skl), in
+    the row order of nodes(). Must be pinned: scripts/datasets/datasets.py pull zone_features_hourly@v1.0 --pin"""
+    try:
+        path = dataset_path("zone_features_hourly", "zone_features_hourly.parquet")
+    except KeyError as e:
+        raise KeyError("zone_features_hourly is not pinned; run: scripts/datasets/datasets.py pull zone_features_hourly@v1.0 --pin") from e
+    df = pd.read_parquet(path, columns=["zone", "ts_utc", *cols]).sort_values(["zone", "ts_utc"]).reset_index(drop=True)
+    n = nodes()
+    assert len(df) == len(n) and (df.zone == n.zone).all() and (df.ts_utc == n.ts_utc).all(), \
+        "zone_features_hourly does not have the rows of zone_nodes_hourly"
+    return df[list(cols)]
+
+
 @lru_cache(maxsize=1)
 def edges() -> pd.DataFrame:
     """zone_edges_hourly: one row per (from_zone, to_zone, hour)."""

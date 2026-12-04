@@ -23,7 +23,10 @@ information: each hour sees the week summary and its own inputs. With it, a bidi
 zone's 25 delivery hours before the graph blocks and its output is added to every hour's state (skip), so an
 hour also knows yesterday's whole price curve and tomorrow's whole load-forecast curve. It reads the week
 summary and only the columns in epgnn.data.features.KNOWN_AT_CUTOFF, never the lag-24 weather, so nothing
-that is observed after the cutoff can travel from one hour to another (tests/test_no_peek.py).
+that is observed after the cutoff can travel from one hour to another (tests/test_no_peek.py). With
+mixer_inputs: all it also reads the engineered columns of the feature set (features.ENGINEERED_AT_CUTOFF:
+cutoff-safe weather, yesterday's price statistics, load-forecast shape, JAO exposure), which are known at
+the cutoff too (tests/test_engineered_inputs.py).
 
 Link features (edge_feats: flows, off by default): every link carries the lagged flows in both directions
 (epgnn.data.graph.edge_inputs; columns in features.EDGE_KNOWN_AT_CUTOFF). How they are used depends on `message`:
@@ -41,8 +44,8 @@ directions and a 0/1 "has a capacity" column, which also covers the other border
   edge_capacity: scrambled  control: days permuted, so the values and the 0/1 column stay but say nothing about the day
 
 Config keys: as gru_mlp plus graph, graph_seed (seed of the shuffled graph; the model seed by default),
-heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), edge_feats ("none"), message ("gat"),
-edge_capacity ("none").
+heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), mixer_inputs ("known"),
+edge_feats ("none"), message ("gat"), edge_capacity ("none").
 A longer history is just history_window (168 by default): the window still ends at the cutoff and only
 reaches further back.
 """
@@ -226,7 +229,11 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
 
     mix_cols: list[int] = []
     if cfg.get("hour_mixer", "none") == "bigru":
-        mix_cols = [i for i, c in enumerate(fit_raw[fit_splits[0]]["xday_cols"]) if c in F.KNOWN_AT_CUTOFF]
+        mixer_inputs = cfg.get("mixer_inputs", "known")
+        if mixer_inputs not in ("known", "all"):
+            raise ValueError(f"unknown mixer_inputs {mixer_inputs!r}")
+        readable = F.KNOWN_AT_CUTOFF + (F.ENGINEERED_AT_CUTOFF if mixer_inputs == "all" else [])
+        mix_cols = [i for i, c in enumerate(fit_raw[fit_splits[0]]["xday_cols"]) if c in readable]
     elif cfg.get("hour_mixer", "none") != "none":
         raise ValueError(f"unknown hour_mixer {cfg['hour_mixer']!r}")
 
@@ -242,7 +249,9 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
     info.update(n_params=sum(p.numel() for p in model.parameters()), graph=graph, **graph_info,
                 zone_pe=cfg.get("zone_pe", 0), time_encoding=cfg.get("time_encoding", "raw"),
                 hour_mixer=cfg.get("hour_mixer", "none"), history_window=cfg.get("history_window", 168),
-                edge_feats=edge_feats, message=message, edge_capacity=capacity)
+                edge_feats=edge_feats, message=message, edge_capacity=capacity,
+                feature_set=cfg.get("feature_set", "own"), mixer_inputs=cfg.get("mixer_inputs", "known"),
+                mixer_columns=len(mix_cols))
     run.info = info  # type: ignore[attr-defined]
 
     out = {}
