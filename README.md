@@ -131,6 +131,45 @@ Single seed, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the
 
 Result: the capacity values add nothing. The real capacity and the scrambled control differ by 0.03 in Core MAE, far inside the 0.5 that single-seed variants of this model span. All three runs beat the baseline on Core MAE by 0.15 to 0.19 on validation and 0.34 to 0.45 on test, but the control gains the same, so that comes from the 0/1 column or the random start, not from the capacity, and one seed cannot tell those two apart. Spread MAE and spread F1 do not move.
 
+### Engineered features and constraint exposure (not a checkpoint)
+
+These runs are kept out of the checkpoint table too. They keep the layers of `c3_gat_hourmix` and change only what goes in: the day-D inputs come from Sophie-An's engineered zone table (`zone_features_hourly`, built by `epgnn.pipeline` on branch `skl`). Each run adds one group of inputs to the run before it, so a gain can be traced to that one addition. Every input is known at the cutoff (`tests/test_engineered_inputs.py`).
+
+| Run | Config | What it adds to the run before | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
+|---|---|---|---|---|---|---|
+| baseline | `c3_gat_hourmix` | from the table above: 11 day-D inputs, lag-24 weather | 17.43 | 19.00 | 20.87 | 14.35 |
+| 1 | `c3_gat_hourmix_asof_e50` | cutoff-safe weather (`*_asof`) in place of the lag-24 weather | 17.57 | 18.80 | 20.70 | 14.33 |
+| 2 | `c3_gat_hourmix_feat_e50` | 14 engineered columns: yesterday's price statistics, its mean over Europe and over the neighbours, load-forecast shape, heat stress, weekend. The cross-hour layer reads every day-D input (`mixer_inputs: all`) | 17.40 | 18.71 | 20.82 | 14.23 |
+| 3 | `c3_gat_hourmix_feat_jao24` | each Core zone's exposure to the flow-based constraints of D-1: 6 columns and a 0/1 "has a value" column | **17.10** | **17.80** | **19.30** | 14.19 |
+| 4 | `c3_gat_hourmix_feat_jao_e50` | run 2 plus the same exposure for day D itself. JAO publishes that domain at 10:30 local time on D-1, before the cutoff, but the table has no publication time per hour, so this run is conditional on on-time publication | 17.04 | 18.16 | 19.99 | 14.21 |
+
+Single seed, 45 zones, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the results files).
+
+Steps between runs, as MAE differences with a 95% interval from a paired bootstrap over calendar weeks (2,000 resamples of the saved predictions). Negative is better.
+
+| Step | Validation | Test |
+|---|---|---|
+| run 1 − baseline (safe weather) | +0.15 [+0.09, +0.21] | −0.20 [−0.31, −0.09] |
+| run 2 − run 1 (engineered columns) | −0.17 [−0.40, +0.08] | −0.09 [−0.31, +0.13] |
+| run 3 − run 2 (constraints of D-1) | −0.30 [−0.48, −0.12] | −0.91 [−1.17, −0.66] |
+| run 4 − run 2 (constraints of day D) | −0.37 [−0.59, −0.16] | −0.55 [−0.75, −0.35] |
+| run 4 − run 3 (day D against D-1) | −0.07 [−0.21, +0.08] | +0.36 [+0.16, +0.57] |
+| run 3 − baseline | −0.32 [−0.51, −0.16] | −1.20 [−1.48, −0.95] |
+
+Result: the constraint exposure is the one addition that clearly helps. Run 3 is 0.91 below run 2 on test and 0.30 below on validation, and the gain is largest where the constraints are: 1.52 on the Core zones on test against 0.67 on the others. The constraints of day D are no better than those of D-1 (level on validation, 0.36 worse on test), so run 3, which needs no assumption about publication time, is the one to keep. The engineered columns alone and the cutoff-safe weather move the error by less than the noise below. This is one seed: the constraint gain needs other seeds before it counts as a finding.
+
+**Same training for every run.** With the default `patience: 8`, runs 1, 2 and 4 first stopped early while run 3 and the baseline reached epoch 50. The `_e50` configs repeat them with `patience: 50`; the early epochs are identical, so each pair is one training at two stopping points:
+
+| Run | Stopped early | Val / test MAE | 50 epochs | Val / test MAE |
+|---|---|---|---|---|
+| 1 | `c3_gat_hourmix_asof` (38 epochs, best 30) | 17.76 / 18.55 | `c3_gat_hourmix_asof_e50` (best 49) | 17.57 / 18.80 |
+| 2 | `c3_gat_hourmix_feat` (40 epochs, best 32) | 17.44 / 18.38 | `c3_gat_hourmix_feat_e50` (best 41) | 17.40 / 18.71 |
+| 4 | `c3_gat_hourmix_feat_jao` (32 epochs, best 24) | 17.25 / 18.01 | `c3_gat_hourmix_feat_jao_e50` (best 41) | 17.04 / 18.16 |
+
+Training on lowered the validation error a little each time and raised the test error by 0.15 to 0.33. So run 3 did not win by training longer, and the test MAE of one run moves by about 0.3 with its stopping point: a step smaller than that cannot be told from noise.
+
+**25-hour day.** On the day of the autumn clock change the 24-hour-lag columns of `zone_features_hourly` read day D's own first hour in their last slot, and `price_d1_*` include that price on every slot of the day. `samples.day_inputs` replaces those values (`features.LAG24_COLUMNS`, `features.PRICE_D1`), so the runs above do not see them; code that reads the table directly should apply the same rule.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
