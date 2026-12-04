@@ -1,0 +1,30 @@
+{
+  "a": [
+    "c5s_gat_shuffled_random_g0",
+    "c5s_gat_shuffled_random_g1",
+    "c5s_gat_shuffled_random_g2"
+  ],
+  "b": [
+    "c5s_gat_shuffled_rewired_g0",
+    "c5s_gat_shuffled_rewired_g1",
+    "c5s_gat_shuffled_rewired_g2"
+  ],
+  "split": "test",
+  "static": true,
+  "slices": {
+    "all": {
+      "delta": 0.059284365643600005,
+      "ci95": [
+        0.015450212140710287,
+        0.10519607080242438
+      ],
+      "se": 0.022961638961873396,
+      "p_a_not_better": 0.9945,
+      "mae_a": 18.754970119350876,
+      "mae_b": 18.695685753707277,
+      "days": 548,
+      "block": 7,
+      "n": 2000
+    }
+  }
+}

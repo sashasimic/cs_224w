@@ -1,0 +1,30 @@
+{
+  "a": [
+    "c5s_gat_shuffled_random_g0",
+    "c5s_gat_shuffled_random_g1",
+    "c5s_gat_shuffled_random_g2"
+  ],
+  "b": [
+    "c3s_gat_interconnects_curves_rolling",
+    "c3s_gat_interconnects_curves_rolling_s1",
+    "c3s_gat_interconnects_curves_rolling_s2"
+  ],
+  "split": "test",
+  "static": true,
+  "slices": {
+    "all": {
+      "delta": 0.2031481863105659,
+      "ci95": [
+        0.09271838259459726,
+        0.3148776287734081
+      ],
+      "se": 0.05630785096582836,
+      "p_a_not_better": 1.0,
+      "mae_a": 18.754970119350876,
+      "mae_b": 18.55182193304031,
+      "days": 548,
+      "block": 7,
+      "n": 2000
+    }
+  }
+}

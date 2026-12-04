@@ -1,0 +1,30 @@
+{
+  "a": [
+    "c5s_gat_shuffled_rewired_g0",
+    "c5s_gat_shuffled_rewired_g1",
+    "c5s_gat_shuffled_rewired_g2"
+  ],
+  "b": [
+    "c3s_gat_interconnects_curves_rolling",
+    "c3s_gat_interconnects_curves_rolling_s1",
+    "c3s_gat_interconnects_curves_rolling_s2"
+  ],
+  "split": "test",
+  "static": true,
+  "slices": {
+    "all": {
+      "delta": 0.1438638206669659,
+      "ci95": [
+        0.03218202804261641,
+        0.2518758919207181
+      ],
+      "se": 0.05619089302926037,
+      "p_a_not_better": 0.994,
+      "mae_a": 18.695685753707277,
+      "mae_b": 18.55182193304031,
+      "days": 548,
+      "block": 7,
+      "n": 2000
+    }
+  }
+}

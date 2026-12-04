@@ -77,4 +77,8 @@ Everything comes from the team bucket. Ask Sasha for access, then run `gcloud au
 - **Edge-shuffle test** (does the GAT use *which* zones are linked?):
   - At evaluation time, `PYTHONPATH=. python -m epgnn.edge_shuffle <run>` reloads a trained model and scores it on rewired graphs (each zone keeps its number of neighbours), random graphs (same number of links) and no edges. Results go to `results/edge_shuffle_<run>.json`.
   - For retraining, the `c5s_gat_shuffled_{rewired,random}_g{0,1,2}` configs train the best model on a shuffled graph, with the positional encoding rebuilt from that graph.
+  - Results (test MAE, 3 seeds or graph draws each, paired weekly block bootstrap, `results/bootstrap_shuffle_*.json`):
+    - Same weights, shuffled edges: rewired +0.28 to +0.46 vs the true graph, random +0.35 to +0.58, no edges +0.59 to +0.79. All 120 shuffled draws are worse than the true graph.
+    - Retrained, fine-tuned: true 17.37, rewired 17.67 (+0.29 [+0.23, +0.36]), random 17.73 (+0.36 [+0.28, +0.44]), self 17.88. About 60 % of the gain over self needs the real interconnects; the rest comes from any graph of the same density.
+    - Retrained, fit once: true 18.55, rewired 18.70 (+0.14 [+0.03, +0.25]), random 18.75 (+0.20 [+0.09, +0.32]), self 19.21.
 

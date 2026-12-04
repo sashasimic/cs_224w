@@ -1,0 +1,28 @@
+{
+  "a": [
+    "c3s_gat_self_curves_rolling"
+  ],
+  "b": [
+    "c5s_gat_shuffled_rewired_g0",
+    "c5s_gat_shuffled_rewired_g1",
+    "c5s_gat_shuffled_rewired_g2"
+  ],
+  "split": "test",
+  "static": false,
+  "slices": {
+    "all": {
+      "delta": 0.21188117464847359,
+      "ci95": [
+        0.1345043422225216,
+        0.29511704198251487
+      ],
+      "se": 0.04084087570661406,
+      "p_a_not_better": 1.0,
+      "mae_a": 17.880271321102825,
+      "mae_b": 17.668390146454353,
+      "days": 548,
+      "block": 7,
+      "n": 2000
+    }
+  }
+}
