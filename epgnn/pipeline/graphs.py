@@ -67,6 +67,75 @@ def edges_for(graph: str, zone_list: list[str]) -> np.ndarray:
     raise ValueError(f"graph must be one of {GRAPHS}, got {graph!r}")
 
 
+# ---- shuffled graphs (null models for the edge-shuffle test) ------------------------------------------
+
+SHUFFLES = ("rewired", "random", "none")
+
+
+def _links(edges: np.ndarray) -> np.ndarray:
+    """Undirected links (L, 2) with a < b from directed edges (2, E)."""
+    a, b = np.minimum(edges[0], edges[1]), np.maximum(edges[0], edges[1])
+    return np.unique(np.stack([a, b], 1)[a != b], axis=0)
+
+
+def _directed(links: np.ndarray) -> np.ndarray:
+    """Both directions of each undirected link, (2, 2L), sorted by (src, dst)."""
+    e = np.concatenate([links, links[:, ::-1]], 0)
+    e = e[np.lexsort((e[:, 1], e[:, 0]))]
+    return e.T.astype(np.int64)
+
+
+def rewire(edges: np.ndarray, seed: int, swaps_per_link: int = 20) -> np.ndarray:
+    """Degree-preserving randomisation (double-edge swaps, Maslov & Sneppen 2002): every zone keeps its
+    number of neighbours, but who it is linked to is random. Symmetric in, symmetric out."""
+    rng = np.random.default_rng(seed)
+    links = [tuple(x) for x in _links(edges)]
+    have = set(links)
+    n_links, done, tries = len(links), 0, 0
+    while done < swaps_per_link * n_links and tries < 200 * swaps_per_link * n_links:
+        tries += 1
+        i, j = rng.choice(n_links, 2, replace=False)
+        (a, b), (c, d) = links[i], links[j]
+        if rng.random() < 0.5:
+            c, d = d, c
+        new1, new2 = (min(a, d), max(a, d)), (min(c, b), max(c, b))         # a-b, c-d  ->  a-d, c-b
+        if a == d or c == b or new1 == new2 or new1 in have or new2 in have:
+            continue
+        have -= {links[i], links[j]}
+        have |= {new1, new2}
+        links[i], links[j] = new1, new2
+        done += 1
+    return _directed(np.array(sorted(links)))
+
+
+def random_links(edges: np.ndarray, n: int, seed: int) -> np.ndarray:
+    """As many undirected links as `edges` has, placed uniformly at random among the n zones (G(n, m))."""
+    rng = np.random.default_rng(seed)
+    m = len(_links(edges))
+    iu = np.stack(np.triu_indices(n, k=1), 1)
+    return _directed(iu[np.sort(rng.choice(len(iu), m, replace=False))])
+
+
+def shuffled(edges: np.ndarray, n: int, kind: str, seed: int) -> np.ndarray:
+    """A null-model version of `edges`: rewired (degrees kept), random (count kept) or none (no edges)."""
+    if kind == "rewired":
+        return rewire(edges, seed)
+    if kind == "random":
+        return random_links(edges, n, seed)
+    if kind == "none":
+        return np.zeros((2, 0), dtype=np.int64)
+    raise ValueError(f"kind must be one of {SHUFFLES}, got {kind!r}")
+
+
+def laplacian_pe_from(edges: np.ndarray, n: int, k: int = 8) -> np.ndarray:
+    """laplacian_pe for an arbitrary edge set (used with shuffled graphs, so the PE carries no real topology)."""
+    a = np.zeros((n, n))
+    a[edges[0], edges[1]] = 1.0
+    a = np.maximum(a, a.T)
+    vals, vecs = np.linalg.eigh(np.diag(a.sum(1)) - a)
+    return vecs[:, 1:k + 1].astype(np.float32)
+
+
 def adjacency(zone_list: list[str]) -> np.ndarray:
     """Symmetric 0/1 interconnector adjacency (Z, Z)."""
     ei = interconnect_edges(zone_list)

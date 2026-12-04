@@ -1,0 +1,24 @@
+{
+  "run": "lear_weather_actual",
+  "config": {
+    "model": "lear",
+    "variant": "weather_actual",
+    "fit": "train split",
+    "weather": "actual",
+    "fallback": "similar day, then price_lag168"
+  },
+  "metrics": {
+    "val": {
+      "mae": 18.38522168447017,
+      "rmse": 32.39587230512183,
+      "coverage": 0.9834182860783689,
+      "n": 376680
+    },
+    "test": {
+      "mae": 20.23219455184397,
+      "rmse": 31.784096825604674,
+      "coverage": 0.9836039765088799,
+      "n": 565320
+    }
+  }
+}

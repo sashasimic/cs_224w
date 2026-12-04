@@ -1,0 +1,34 @@
+# Edge-shuffle null model (H1 control): c3s_gat_interconnects_curves_rolling retrained on a rewired graph (draw 0).
+# rewired: degree-preserving rewiring of the 87 interconnector links (each zone keeps its number of neighbours).
+# The Laplacian PE is rebuilt from the shuffled graph; the spread loss still uses the real pairs, as in every arm.
+# Compare with c3s_gat_interconnects_curves_rolling (seed 0, same everything else) and c3s_gat_self_curves_rolling.
+model: gat_scope
+graph: interconnects
+positional: true
+history: base
+day_inputs: own_cyclic_asof
+price_curves: true
+strict_inputs: true
+history_window: 168
+hidden: 64
+heads: 4
+layers: 2
+ffn: 128
+mlp_hidden: 128
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 8
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+rolling:
+  window_days: 730
+  epochs: 2
+  lr: 0.0001
+  start: continue
+shuffle_graph:
+  kind: rewired
+  seed: 0

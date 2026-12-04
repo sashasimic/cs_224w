@@ -1,0 +1,24 @@
+{
+  "run": "lear_rolling",
+  "config": {
+    "model": "lear",
+    "variant": "rolling",
+    "fit": "trailing 730 days, monthly",
+    "weather": "none",
+    "fallback": "similar day, then price_lag168"
+  },
+  "metrics": {
+    "val": {
+      "mae": 18.24825466421212,
+      "rmse": 32.371281430669264,
+      "coverage": 0.9834793458638632,
+      "n": 376680
+    },
+    "test": {
+      "mae": 18.426673986068106,
+      "rmse": 29.693116090032326,
+      "coverage": 0.9836446614306941,
+      "n": 565320
+    }
+  }
+}

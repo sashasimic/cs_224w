@@ -73,4 +73,8 @@ Everything comes from the team bucket. Ask Sasha for access, then run `gcloud au
   PYTHONPATH=. python -m pytest tests
   ```
 
-- **Known gap:** the LEAR baseline numbers in `figures/data/baselines_mae.csv` (static fit 20.67 test, refit monthly 18.43) came from a script that isn't in the repo yet.
+- **Baselines:** `PYTHONPATH=. python -m epgnn.lear` refits the naive ladder and LEAR fit once on train, in about 1 min. Add `--rolling` for the monthly refit (about 75 min) or `--weather actual` for the perfect-forecast upper bound. It writes `results/lear_*.json` and `runs/lear_*/pred_*.npy`, so `python -m epgnn.bootstrap <gat run> lear_rolling` compares a GAT with LEAR on identical cells.
+- **Edge-shuffle test** (does the GAT use *which* zones are linked?):
+  - At evaluation time, `PYTHONPATH=. python -m epgnn.edge_shuffle <run>` reloads a trained model and scores it on rewired graphs (each zone keeps its number of neighbours), random graphs (same number of links) and no edges. Results go to `results/edge_shuffle_<run>.json`.
+  - For retraining, the `c5s_gat_shuffled_{rewired,random}_g{0,1,2}` configs train the best model on a shuffled graph, with the positional encoding rebuilt from that graph.
+

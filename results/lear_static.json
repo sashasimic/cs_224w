@@ -1,0 +1,24 @@
+{
+  "run": "lear_static",
+  "config": {
+    "model": "lear",
+    "variant": "static",
+    "fit": "train split",
+    "weather": "none",
+    "fallback": "similar day, then price_lag168"
+  },
+  "metrics": {
+    "val": {
+      "mae": 19.181030934975624,
+      "rmse": 33.52245020176191,
+      "coverage": 0.9834793458638632,
+      "n": 376680
+    },
+    "test": {
+      "mae": 20.674925425392626,
+      "rmse": 32.62335181706487,
+      "coverage": 0.9836446614306941,
+      "n": 565320
+    }
+  }
+}

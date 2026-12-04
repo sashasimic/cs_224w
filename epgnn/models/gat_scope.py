@@ -441,6 +441,11 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str], ext=None) -> d
     graph = cfg.get("graph", "interconnects")
     edges = graphs.edges_for(graph, zones)
     pe = graphs.laplacian_pe(zones, cfg.get("pe_k", 8)) if cfg.get("positional", True) else None
+    sg = cfg.get("shuffle_graph")                     # edge-shuffle null model: {kind: rewired|random, seed: k}
+    if sg:
+        edges = graphs.shuffled(edges, len(zones), sg["kind"], sg.get("seed", 0))
+        if pe is not None:                            # the PE must come from the same graph, or it leaks the real one
+            pe = graphs.laplacian_pe_from(edges, len(zones), cfg.get("pe_k", 8))
     model = (ext.build if ext is not None else ScopeGAT)(len(hist_cols), len(day_cols), edges, len(zones), pe, hidden=cfg.get("hidden", 64),
                      heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), ffn=cfg.get("ffn", 128),
                      mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1),
@@ -450,12 +455,12 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str], ext=None) -> d
     fit_days = np.concatenate([zt.day_indices(sp) for sp in fit_splits])
     train_b = GatherBatches(data, fit_days, bd, window, shuffle=True, seed=seed)
     val_b = GatherBatches(data, zt.day_indices("val"), bd, window, shuffle=False) if "val" in eval_splits else None
-    print(f"  graph={graph} edges={edges.shape[1]} (+{len(zones)} self-loops) positional={pe is not None} "
+    print(f"  graph={graph}{f' shuffled {sg}' if sg else ''} edges={edges.shape[1]} (+{len(zones)} self-loops) positional={pe is not None} "
           f"history={len(hist_cols)} day_inputs={len(day_cols)} fit_days={len(fit_days)}", flush=True)
     rdir = T.run_dir(cfg.get("name", "gat_scope"))
     info = T.fit(model, train_b, val_b, cfg, extra, rdir)
     info.update({"n_params": sum(p.numel() for p in model.parameters()), "graph": graph,
-                 "edges": int(edges.shape[1]), "positional": pe is not None,
+                 "edges": int(edges.shape[1]), "positional": pe is not None, "shuffle_graph": sg or None,
                  "history_cols": hist_cols, "day_inputs": day_cols})
     if ext is not None and hasattr(ext, "info"):
         info.update(ext.info())
