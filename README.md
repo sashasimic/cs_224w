@@ -170,6 +170,35 @@ Training on lowered the validation error a little each time and raised the test 
 
 **25-hour day.** On the day of the autumn clock change the 24-hour-lag columns of `zone_features_hourly` read day D's own first hour in their last slot, and `price_d1_*` include that price on every slot of the day. `samples.day_inputs` replaces those values (`features.LAG24_COLUMNS`, `features.PRICE_D1`), so the runs above do not see them; code that reads the table directly should apply the same rule.
 
+### Attention heads and per-zone output heads (not a checkpoint)
+
+Two architecture variations of the best run above, `c3_gat_hourmix_feat_jao24`, also kept out of the checkpoint table. Each run changes one thing and trains the full 50 epochs (`patience: 50`). `_seed1` changes nothing but the seed and is the noise the others are read against.
+
+| Config | What changes | Parameters | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
+|---|---|---|---|---|---|---|
+| `c3_gat_hourmix_feat_jao24` | the run above: 4 attention heads of 16, one output head shared by all zones, seed 0 | 121,089 | **17.10** | 17.80 | **19.30** | 14.19 |
+| `..._seed1` | seed 1 | 121,089 | 17.17 | **17.71** | 19.39 | **14.01** |
+| `..._heads1` | 1 attention head of 64 in both GATv2 layers | 121,089 | 17.34 | 18.06 | 20.08 | 14.17 |
+| `..._heads8` | 8 attention heads of 8 | 121,089 | 17.22 | 18.08 | 20.05 | 14.16 |
+| `..._zoneout` | `zone_head: linear`: the head's hidden layers stay shared, the last layer (128 → 1) is one per zone | 126,765 | 17.17 | 18.16 | 19.89 | 14.30 |
+| `..._zonehead` | `zone_head: mlp`: the whole head (64 → 128 → 128 → 1) is one per zone | 1,219,373 | 17.25 | 17.93 | 19.49 | 14.59 |
+
+45 zones, 50 epochs each. Differences from the first row, with a 95% interval from a paired bootstrap over calendar weeks. Positive is worse.
+
+| Run | Validation MAE | Test MAE | Test Core MAE | Test spread MAE |
+|---|---|---|---|---|
+| `_seed1` | +0.07 [−0.03, +0.17] | −0.09 [−0.21, +0.04] | +0.09 [−0.15, +0.33] | −0.18 [−0.25, −0.11] |
+| `_heads1` | +0.24 [+0.07, +0.42] | +0.26 [+0.11, +0.41] | +0.78 [+0.47, +1.12] | −0.02 [−0.09, +0.05] |
+| `_heads8` | +0.12 [−0.05, +0.27] | +0.28 [+0.14, +0.41] | +0.75 [+0.46, +1.04] | −0.03 [−0.11, +0.04] |
+| `_zoneout` | +0.07 [−0.04, +0.18] | +0.36 [+0.21, +0.51] | +0.59 [+0.29, +0.91] | +0.11 [+0.02, +0.20] |
+| `_zonehead` | +0.15 [−0.01, +0.32] | +0.13 [+0.01, +0.26] | +0.19 [−0.09, +0.48] | +0.40 [+0.28, +0.50] |
+
+Result: neither variation beats 4 heads with a shared output head.
+
+- **Head count.** The GATv2 layer has the same number of parameters for any head count, so only the number of attention patterns differs. 1 head and 8 heads are both about 0.27 worse on test and 0.75 worse on the Core zones; on validation 1 head is 0.24 worse and 8 heads is level.
+- **Per-zone heads.** Until now every weight was shared by all zones. The whole head per zone overfits: its best epoch is 35 and the training loss keeps falling after it (0.132 at epoch 50 against 0.140 for the shared head), and the spread MAE is 0.30 worse on validation and 0.40 worse on test, so the forecasts of neighbouring zones agree less. The last layer per zone is level on validation and 0.36 worse on test.
+- **Seed.** The same model with seed 1 lands within 0.1 of seed 0 on validation and test MAE, so the score of the best run is not a lucky seed. The losses above are larger than that gap but about the size of the 0.3 a run moves with its stopping point (previous subsection): read them as "no gain", not as a ranking.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
