@@ -249,6 +249,34 @@ Result: on their benchmark the model is level with their graph network or slight
 
 Two notes on the files. The 45-zone refits ran at half speed to keep a laptop cool, so the `seconds` in that results file are not a measure of its cost. And the `rel_mae` of its `all` slice is NaN: IT_CALA starts on 2021-01-01 and has no price a week earlier for its first seven days; the `score_zones` slice does not contain that zone.
 
+### Retraining on our own test period (not a checkpoint)
+
+The retraining scheme of the previous subsection, applied to the best model on our own test period. `c3_gat_hourmix_feat_jao24` is unchanged: all 45 zones, the same layers and inputs, the constraint columns included. Only the training protocol differs: the test period is forecast in blocks, each by a model built from scratch on the 1,440 days before it, with 365 of those days held out at random to stop training (`epgnn.recalibrate`). The settings were fixed before the runs: the 30-epoch cap of the `tschora23_*` runs, seed 0, nothing tuned on the test period.
+
+| Config | What it is | Test MAE | Test MAE, Core | Test spread MAE |
+|---|---|---|---|---|
+| `c3_gat_hourmix_feat_jao24` | the best model, fit once on 2016 to March 2024 (from above) | 17.80 | 19.30 | 14.19 |
+| `c3_gat_hourmix_feat_jao24_seed1` | the same, seed 1 | 17.71 | 19.39 | 14.01 |
+| `c3_gat_hourmix_feat_jao24_refit_once` | one model, built on the 1,440 days before the test period and never replaced | 17.94 | 19.02 | 14.22 |
+| `c3_gat_hourmix_feat_jao24_refit30` | a new model every 30 days, 19 in all | **17.41** | **18.56** | **13.84** |
+
+45 zones, 565,320 zone-hours. Differences in test MAE, with a 95% interval from a paired bootstrap over calendar weeks (2,000 resamples of the saved predictions). Negative is better.
+
+| Difference | Whole test period | Before Oct 2025 | From Oct 2025 |
+|---|---|---|---|
+| `refit30` - fit once | -0.39 [-0.62, -0.14] | -0.43 [-0.72, -0.14] | -0.36 [-0.69, -0.04] |
+| `refit30` - fit once, seed 1 | -0.30 [-0.51, -0.11] | -0.18 [-0.42, +0.06] | -0.36 [-0.65, -0.10] |
+| `refit_once` - fit once | +0.14 [-0.07, +0.35] | -0.16 [-0.42, +0.10] | +0.29 [+0.03, +0.56] |
+| `refit30` - `refit_once` | -0.53 [-0.73, -0.34] | -0.27 [-0.56, +0.00] | -0.66 [-0.93, -0.40] |
+
+Result: refitting every 30 days helps, by a modest amount.
+
+- **Size.** 0.39 below the fit-once model (0.30 below its second seed), with intervals that exclude zero; 0.74 on the Core zones [-1.16, -0.36] and 0.35 on the spread MAE [-0.48, -0.23]. The gain is about the size of the 0.3 a single run moves with its stopping point, and `refit30` is one seed.
+- **Where it comes from.** Not from the more recent training window: one model on the last 1,440 days (`refit_once`) is level with the model fitted on eight years, and worse from October 2025. Replacing it every 30 days is what adds the 0.53, and that grows with the distance from the single model's training data: 0.27 before October 2025, 0.66 after.
+- **By block.** `refit30` is ahead of the fit-once model in 15 of the 19 blocks: all seven up to late October 2025, behind by 0.15 to 0.82 in the four blocks from 28 October 2025 to 24 February 2026, and ahead again in the last eight, by 0.06 to 1.71.
+
+Read these numbers on test MAE only: under this protocol the validation year (April 2024 to March 2025) lies inside the training windows, so there is no validation score to set next to the tables above. The `seconds` in the two results files are not a measure of cost: the workers ran at three quarters of full speed and the machine slept twice.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
