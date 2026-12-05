@@ -8,6 +8,8 @@ Config:
   fit_splits    e.g. [pretrain, train]      (ignored by persistence)
   eval_splits   e.g. [val, test]
   zones         optional subset; default all zones in the table
+  split_dates   optional {split: [first_day, last_day]}: other date ranges for the named splits in this
+                run only (epgnn.splits.override), e.g. to repeat a paper's train / validation / test years
   ...           model-specific keys, see the model module docstrings
 
 Output: results/<name>.json with metrics per eval split and slice, the config, the pinned dataset
@@ -23,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from epgnn import metrics
+from epgnn import metrics, splits
 from epgnn.data import samples as S
 from epgnn.models import persistence
 from epgnn.paths import ROOT, manifest
@@ -33,6 +35,8 @@ def main(path: str) -> dict:
     cfg = yaml.safe_load(Path(path).read_text())
     name = cfg.get("name") or Path(path).stem
     cfg["name"] = name
+    if cfg.get("split_dates"):
+        cfg["split_dates"] = splits.override(cfg["split_dates"])
     model = importlib.import_module(f"epgnn.models.{cfg['model']}")
     preds = model.run(cfg, cfg.get("fit_splits", []), cfg["eval_splits"])
 

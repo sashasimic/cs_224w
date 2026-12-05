@@ -12,7 +12,7 @@ import pandas as pd
 
 from epgnn.data import features as F
 from epgnn.data import tables
-from epgnn.splits import splits
+from epgnn.splits import day_set, splits
 
 H = 25                       # slots per delivery day (DST days have 23 or 25 hours)
 CUTOFF_UTC = 10              # D-1 10:00 UTC = noon CEST / 11:00 CET, the day-ahead gate closure
@@ -34,8 +34,9 @@ class Samples:
 def days_of(split: str) -> list[str]:
     """Delivery days of a split that exist in the node table."""
     a, b = splits()[split]
+    keep = day_set(split)                  # an explicit set of days (epgnn.splits.override), else the whole range
     d = tables.nodes().delivery_date.unique()
-    return sorted(x for x in d if a <= x <= b)
+    return sorted(x for x in d if a <= x <= b and (keep is None or x in keep))
 
 
 def _slot(nodes: pd.DataFrame) -> pd.Series:
