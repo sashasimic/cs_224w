@@ -43,9 +43,15 @@ directions and a 0/1 "has a capacity" column, which also covers the other border
   edge_capacity: lag24      the capacity 24 hours earlier (published on D-2): the strictly safe version
   edge_capacity: scrambled  control: days permuted, so the values and the 0/1 column stay but say nothing about the day
 
+Output head (zone_head, "none" by default). By default every weight of the model is shared by all zones: a
+zone is told apart only by its inputs. zone_head gives each zone output weights of its own:
+  zone_head: linear   the head's two hidden layers stay shared, the last layer (128 -> 1) is one per zone
+  zone_head: mlp      the whole head (64 -> 128 -> 128 -> 1) is one per zone (ZoneHeads)
+The zone order is the sorted zone list, the same in training and evaluation.
+
 Config keys: as gru_mlp plus graph, graph_seed (seed of the shuffled graph; the model seed by default),
 heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), mixer_inputs ("known"),
-edge_feats ("none"), message ("gat"), edge_capacity ("none").
+edge_feats ("none"), message ("gat"), edge_capacity ("none"), zone_head ("none").
 A longer history is just history_window (168 by default): the window still ends at the cutoff and only
 reaches further back.
 """
@@ -121,11 +127,43 @@ class Block(nn.Module):
         return u + self.drop(self.ffn(self.ln_ffn(u)))
 
 
+class ZoneHeads(nn.Module):
+    """One stack of linear layers per zone: layer k of zone z has its own weight (dims[k], dims[k+1]) and bias.
+    Input (N, Z, dims[0]) with the zones on the second axis, output (N, Z, dims[-1]); zone z's output is
+    computed from zone z's input with zone z's weights only. ReLU between layers and dropout after the first,
+    as in the shared head; each layer starts like an nn.Linear of the same size."""
+
+    def __init__(self, n_zones: int, dims: list[int], dropout: float) -> None:
+        super().__init__()
+        self.w = nn.ParameterList(nn.Parameter(torch.empty(n_zones, a, b)) for a, b in zip(dims, dims[1:]))
+        self.b = nn.ParameterList(nn.Parameter(torch.empty(n_zones, b)) for b in dims[1:])
+        for w, b in zip(self.w, self.b):
+            bound = w.shape[1] ** -0.5
+            nn.init.uniform_(w, -bound, bound)
+            nn.init.uniform_(b, -bound, bound)
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        last = len(self.w) - 1
+        for k, (w, b) in enumerate(zip(self.w, self.b)):
+            x = torch.einsum("nzi,zio->nzo", x, w) + b
+            if k < last:
+                x = torch.relu(x)
+                if k == 0:
+                    x = self.drop(x)
+        return x
+
+
 class ZoneGAT(nn.Module):
     def __init__(self, n_hist: int, n_day: int, hidden: int = 64, heads: int = 4, layers: int = 2,
                  mlp_hidden: int = 128, dropout: float = 0.1, use_zz: bool = True, ffn_mult: int = 2,
-                 n_pe: int = 0, mix_cols: list[int] | None = None, edge_dim: int = 0, message: str = "gat") -> None:
+                 n_pe: int = 0, mix_cols: list[int] | None = None, edge_dim: int = 0, message: str = "gat",
+                 zone_head: str = "none", n_zones: int = 0) -> None:
         super().__init__()
+        if zone_head not in ("none", "linear", "mlp"):
+            raise ValueError(f"unknown zone_head {zone_head!r}")
+        if zone_head != "none" and n_zones < 1:
+            raise ValueError("zone_head needs n_zones")
         self.edge_dim = edge_dim
         self.needs_batch = bool(edge_dim)        # link features are looked up by the batch's hour index
         self.enc = HistoryGRU(n_hist, hidden)
@@ -138,8 +176,17 @@ class ZoneGAT(nn.Module):
         self.drop = nn.Dropout(dropout)
         self.layers = nn.ModuleList(Block(hidden, heads, dropout, use_zz, ffn_mult, edge_dim, message) for _ in range(layers))
         self.ln_out = nn.LayerNorm(hidden)                           # pre-norm stacks end with a norm
-        self.head = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
-                                  nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
+        self.zone_out: ZoneHeads | None = None
+        if zone_head == "none":                                      # one head shared by all zones
+            self.head: nn.Module = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
+                                                 nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
+        elif zone_head == "linear":                                  # shared hidden layers, last layer per zone
+            self.head = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
+                                      nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU())
+            self.zone_out = ZoneHeads(n_zones, [mlp_hidden, 1], dropout)
+        else:                                                        # the whole head per zone
+            self.head = nn.Identity()
+            self.zone_out = ZoneHeads(n_zones, [hidden, mlp_hidden, mlp_hidden, 1], dropout)
 
     def forward(self, hist: torch.Tensor, xday: torch.Tensor, extra: dict, batch: dict | None = None) -> torch.Tensor:
         B, Z, H, _ = xday.shape
@@ -173,7 +220,10 @@ class ZoneGAT(nn.Module):
             edge_attr = ea.reshape(B * H * zz.shape[1], -1)                            # same order as edge_index
         for layer in self.layers:
             u = layer(u, edge_index, edge_attr)
-        return self.head(self.ln_out(u)).reshape(B, H, Z).permute(0, 2, 1)
+        out = self.head(self.ln_out(u))
+        if self.zone_out is not None:                                # nodes are snapshot-major: (B*H, Z, .)
+            out = self.zone_out(out.reshape(B * H, Z, -1))
+        return out.reshape(B, H, Z).permute(0, 2, 1)
 
 
 def _hour_index(raws: dict[str, dict], zones: list[str]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
@@ -241,7 +291,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
                     heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), mlp_hidden=cfg.get("mlp_hidden", 128),
                     dropout=cfg.get("dropout", 0.1), use_zz=graph != "none", ffn_mult=cfg.get("ffn_mult", 2),
                     n_pe=extra["zone_pe"].shape[1] if "zone_pe" in extra else 0, mix_cols=mix_cols,
-                    edge_dim=edge_dim, message=message)
+                    edge_dim=edge_dim, message=message, zone_head=cfg.get("zone_head", "none"), n_zones=len(zones))
     bd = cfg.get("batch_days", 16)
     train_b = T.DayBatches(train_t, bd, shuffle=True, seed=cfg.get("seed", 0))
     val_b = T.DayBatches(tens["val"], bd, shuffle=False) if "val" in tens else None
@@ -251,7 +301,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
                 hour_mixer=cfg.get("hour_mixer", "none"), history_window=cfg.get("history_window", 168),
                 edge_feats=edge_feats, message=message, edge_capacity=capacity,
                 feature_set=cfg.get("feature_set", "own"), mixer_inputs=cfg.get("mixer_inputs", "known"),
-                mixer_columns=len(mix_cols))
+                mixer_columns=len(mix_cols), heads=cfg.get("heads", 4), zone_head=cfg.get("zone_head", "none"))
     run.info = info  # type: ignore[attr-defined]
 
     out = {}
