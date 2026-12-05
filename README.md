@@ -200,6 +200,55 @@ Result: neither variation beats 4 heads with a shared output head.
 - **Per-zone heads.** Until now every weight was shared by all zones. The whole head per zone overfits: its best epoch is 35 and the training loss keeps falling after it (0.132 at epoch 50 against 0.140 for the shared head), and the spread MAE is 0.30 worse on validation and 0.40 worse on test, so the forecasts of neighbouring zones agree less. The last layer per zone is level on validation and 0.36 worse on test.
 - **Seed.** The same model with seed 1 lands within 0.1 of seed 0 on validation and test MAE, so the score of the best run is not a lucky seed. The losses above are larger than that gap but about the size of the 0.3 a run moves with its stopping point (previous subsection): read them as "no gain", not as a ranking.
 
+### The Tschora et al. 2023 benchmark: their zones, years and retraining (not a checkpoint)
+
+Kept out of the checkpoint table: these runs do not change the model. They put it on the zones, years and retraining protocol of the closest published work, so that our error can be read next to theirs. Tschora, Pierre, Plantevit and Robardet, "Forecasting Electricity Prices: an Optimize then Predict-based approach" (IDA 2023; Tschora's thesis, chapter 4) train a graph network on 35 European zones and report a test MAE of 10.14 to 10.23 EUR/MWh on 2020-2021. Our own scores cannot be set against that number: they are on 45 zones and on 2025-26, when prices moved far more (weekly persistence scores 29.0 on our test period and 16.2 on theirs).
+
+**What stays ours.** The model, the data tables and the cutoff. The config is `c3_gat_hourmix_feat_e50` (run 2 of the engineered-features subsection): same layers, sizes, loss and inputs. The constraint inputs of run 3 are left out because the Core constraint data starts in June 2022. No setting was searched on their data; the only one that differs is the epoch cap, 30 instead of 50, to make 25 refits per run affordable.
+
+**What is theirs**, read from their code (github.com/Leonardbcm/OPALE), which is more specific than the paper:
+
+- **Zones.** The 35 of the thesis's Figure 4.4: our 45 without BA, BG, HR, IE_SEM, IT_CALA, ME, MK, PL, RO and RS. They predict 33 of them; Swiss and British prices are inputs only. Here all 35 are predicted and the 33 are scored (the `score_zones` slice of the results files).
+- **Test period.** 2020-01-01 to 2021-12-31, forecast in 25 blocks of 30 days.
+- **Retraining.** Every block gets its own model, built from scratch on the 1,440 days that end the day before the block. 365 of those days, drawn at random, are held out to stop training and the weights are fitted on the other 1,075 (`run_recalibrate` in their `src/models/model_utils.py`: `MySplitter(n_val, shuffle = True)` with `n_val` 365, `step` 30 and `calibration_window` 1440). The held-out days lie between the fit days, not after them, so this is not a look-ahead check; what keeps the test honest is that a model never sees a day of its own block or a later one.
+
+`epgnn/recalibrate.py` runs this protocol for any config that has a `recalibration:` section:
+
+```bash
+python -m epgnn.recalibrate configs/experiments/tschora23_gat_feat.yaml
+# -> results/tschora23_gat_feat.json, runs/tschora23_gat_feat/pred_test.npy (the 25 block forecasts joined)
+```
+
+Blocks are independent: start the same command in several terminals and each process takes the next open block; an interrupted run resumes where it stopped. One refit of the 35-zone model takes about 20 minutes on one CPU core, 8.6 core-hours for a run.
+
+| Forecast | Graph | MAE | MAE 2020 | MAE 2021 | sMAPE | CC |
+|---|---|---|---|---|---|---|
+| weekly persistence | | 16.23 | 8.32 | 24.16 | 33.0% | 0.791 |
+| their dense network (paper, 5 variants) | | 12.96 to 13.97 | | | 28.3 to 29.8% | 0.893 to 0.909 |
+| their graph network (paper, 5 variants) | 35 zones, 63 links | 10.14 to 10.23 | | | 24.5 to 24.6% | 0.925 to 0.926 |
+| `tschora23_gat_feat` | 35 zones, 65 links | **9.82** | 5.04 | 14.62 | 20.2% | 0.929 |
+| `tschora23_gat_feat_self` | 35 zones, links off (`graph: self`) | 9.97 | 5.14 | 14.82 | 20.6% | 0.927 |
+| `tschora23_gat_feat_45zones` | all 45 zones, 90 links | 9.77 | 5.03 | 14.53 | 20.2% | 0.929 |
+
+All rows are scored on their 33 target zones and all 578,952 zone-hours of 2020-2021; MAE in EUR/MWh. sMAPE and CC follow their `src/analysis/metrics.py`: sMAPE = 200 x |y - forecast| / (|y| + |forecast|), and CC is the correlation between forecast and price over the days, per zone and hour, averaged. Their five variants differ in the link features (transfer capacity or one of four flow estimates). Single seed, 120,193 parameters.
+
+Differences from `tschora23_gat_feat`, with a 95% interval from a paired bootstrap over calendar weeks (2,000 resamples of the saved predictions):
+
+| Run | MAE difference |
+|---|---|
+| `_self` (links off) | +0.15 [+0.03, +0.28] |
+| `_45zones` | -0.05 [-0.15, +0.04] |
+
+Result: on their benchmark the model is level with their graph network or slightly ahead of it.
+
+- **Against the paper.** 9.82 against 10.14 to 10.23, with a lower sMAPE and about the same correlation. Read it as "on par", not as a win: this is one seed, our ENTSO-E download is not theirs, and the inputs differ in both directions. They feed next-day renewable and programmable generation forecasts, transfer capacities or estimated flows on the links, and the Swiss and British prices of the delivery day; we have none of these. We feed a week of hourly history, weather known at the cutoff and the engineered columns.
+- **Links.** Turning the links off costs 0.15, and the links-on run is ahead in 20 of the 25 blocks and in 30 of the 33 zones. That is small next to the gap of about 3 between their graph and dense networks: our model without links (9.97) is already level with their graph network.
+- **Zone set.** Adding the ten zones they leave out changes nothing that can be told from noise.
+- **Where the error is.** 2021 carries three times the error of 2020, and the four blocks from 22 September 2021, when gas prices rose, score 23 to 41 against 4 to 8 for all of 2020. Any model on this benchmark is ranked mostly on those months.
+- **Stopping.** With held-out days between the fit days the validation loss keeps falling: every refit of the main run used all 30 epochs (best epoch 24 to 30). Their code stops on a 20-epoch moving average of the validation loss with a patience of 20 epochs and no epoch cap to speak of, so the two stopping rules are not the same.
+
+Two notes on the files. The 45-zone refits ran at half speed to keep a laptop cool, so the `seconds` in that results file are not a measure of its cost. And the `rel_mae` of its `all` slice is NaN: IT_CALA starts on 2021-01-01 and has no price a week earlier for its first seven days; the `score_zones` slice does not contain that zone.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
