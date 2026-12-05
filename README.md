@@ -43,7 +43,8 @@ cs_224w/
 │   ├── train.py             # masked + spread loss, training loop for the torch models
 │   ├── metrics.py           # MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices
 │   ├── run.py               # python -m epgnn.run configs/experiments/<name>.yaml
-│   └── recalibrate.py       # python -m epgnn.recalibrate <config>: walk-forward refits, a new model per block of days
+│   ├── recalibrate.py       # python -m epgnn.recalibrate <config>: walk-forward refits, a new model per block of days
+│   └── rolling.py           # monthly fine-tuning over the eval period (config key rolling of the gat model)
 ├── scripts/
 │   └── datasets/            # dataset tools, run by hand; nothing here is model code
 │       ├── datasets.py      #   pull / push / status / clean for versioned datasets
