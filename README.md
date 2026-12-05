@@ -306,7 +306,7 @@ python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_rolling.yaml  
 
 Result: fine-tuning is the largest gain of any protocol tried, and the cheapest.
 
-- **Size.** 0.98 below the same model without updates, about three times the 0.3 a run moves with its stopping point, and 0.59 below the model rebuilt every 30 days. By calendar month it is the lowest of fit once, `refit_once`, `refit30` and fine-tuned in 17 of the 18 test months; in December 2025 it is level with fit once (12.10 against 12.06).
+- **Size.** 0.98 below the same model without updates, about three times the 0.3 a run moves with its stopping point, and 0.59 below the model rebuilt every 30 days. By calendar month it is the lowest of fit once, `refit_once`, `refit30` and fine-tuned in 16 of the 18 test months and level with fit once in the other two (12.10 against 12.06 in December 2025, 16.13 for both in February 2026).
 - **Validation barely moves** (17.10 to 17.04). The initial fit was trained up to the day before the validation year and its epoch was chosen on that year, so there is little to correct there; the test period starts a year later.
 - **How far to trust it.** One seed. The settings are the ones of branch `skl`, unchanged and fixed before the run, but this test period has been looked at many times across the team's experiments.
 
