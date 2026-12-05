@@ -1,0 +1,31 @@
+# c3_gat_hourmix_feat_jao24 (the best model) on our own test period, retrained the way Tschora et al. 2023 do
+# (epgnn.recalibrate): the test period is forecast in 30-day blocks, each by a model built from scratch on the
+# 1440 days before it, 365 of them held out at random to stop training. Nothing else changes: same layers,
+# inputs and 45 zones. Under this protocol our validation year (2024-04-01 to 2025-03-31) lies inside the
+# windows, so the result is compared with the fit-once run on test MAE only.
+# Run with: python -m epgnn.recalibrate configs/experiments/c3_gat_hourmix_feat_jao24_refit30.yaml
+model: gat
+feature_set: own_asof+engineered+jao_lag24
+graph: interconnects
+recalibration:
+  first_day: 2025-04-01   # our test split (configs/splits.json)
+  last_day: 2026-09-30
+  step_days: 30
+  window_days: 1440       # each model may use the 1440 days before its block
+  val_days: 365           # 365 of them are held out at random to stop training, the other 1075 fit the weights
+  val_pick: random
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+hour_mixer: bigru
+mixer_inputs: all
+dropout: 0.1
+epochs: 30                # the cap of the tschora23_* runs, fixed before this run; nothing is tuned on the test period
+lr: 0.001
+patience: 8
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size
