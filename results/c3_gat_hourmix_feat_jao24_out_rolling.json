@@ -1,0 +1,654 @@
+{
+  "name": "c3_gat_hourmix_feat_jao24_out_rolling",
+  "config": {
+    "model": "gat",
+    "feature_set": "own_asof+engineered+jao_lag24+outages",
+    "graph": "interconnects",
+    "history_window": 168,
+    "hidden": 64,
+    "mlp_hidden": 128,
+    "heads": 4,
+    "layers": 2,
+    "hour_mixer": "bigru",
+    "mixer_inputs": "all",
+    "dropout": 0.1,
+    "fit_splits": [
+      "pretrain",
+      "train"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "init_from": "c3_gat_hourmix_feat_jao24_out",
+    "rolling": {
+      "window_days": 730,
+      "epochs": 2,
+      "lr": 0.0001,
+      "start": "continue"
+    },
+    "epochs": 50,
+    "lr": 0.001,
+    "patience": 50,
+    "batch_days": 16,
+    "spread_weight": 0.5,
+    "seed": 0,
+    "device": "cpu",
+    "name": "c3_gat_hourmix_feat_jao24_out_rolling"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 376680,
+        "mae": 17.054962158203125,
+        "rmse": 31.915842056274414,
+        "rel_mae": 0.5657403272022999,
+        "spread_mae": 14.091626167297363,
+        "spread_f1": 0.719533030757418
+      },
+      "pre_2025-10": {
+        "n_hours": 376680,
+        "mae": 17.054962158203125,
+        "rmse": 31.915842056274414,
+        "rel_mae": 0.5657403272022999,
+        "spread_mae": 14.091626167297363,
+        "spread_f1": 0.719533030757418
+      },
+      "summer": {
+        "n_hours": 94944,
+        "mae": 16.578907012939453,
+        "rmse": 31.11407470703125,
+        "rel_mae": 0.6855282073704763,
+        "spread_mae": 15.059366226196289,
+        "spread_f1": 0.7458226404334188
+      },
+      "core_zones": {
+        "n_hours": 105120,
+        "mae": 19.493465423583984,
+        "rmse": 36.167213439941406,
+        "rel_mae": 0.5749752039520653,
+        "spread_mae": 13.958268165588379,
+        "spread_f1": 0.65562856272573
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 565320,
+        "mae": 16.80282974243164,
+        "rmse": 28.328489303588867,
+        "rel_mae": 0.5792334399285893,
+        "spread_mae": 13.589612007141113,
+        "spread_f1": 0.7364379366969859
+      },
+      "pre_2025-10": {
+        "n_hours": 188856,
+        "mae": 14.547510147094727,
+        "rmse": 24.19525718688965,
+        "rel_mae": 0.6146759645276203,
+        "spread_mae": 12.251982688903809,
+        "spread_f1": 0.7269760637870336
+      },
+      "post_2025-10": {
+        "n_hours": 376464,
+        "mae": 17.93423080444336,
+        "rmse": 30.18956184387207,
+        "rel_mae": 0.5659543729892951,
+        "spread_mae": 14.260578155517578,
+        "spread_f1": 0.7408679464921876
+      },
+      "summer": {
+        "n_hours": 189720,
+        "mae": 15.749157905578613,
+        "rmse": 26.461942672729492,
+        "rel_mae": 0.6133200341143759,
+        "spread_mae": 13.068525314331055,
+        "spread_f1": 0.7406089826105273
+      },
+      "core_zones": {
+        "n_hours": 157824,
+        "mae": 17.911252975463867,
+        "rmse": 30.301105499267578,
+        "rel_mae": 0.5850295827391554,
+        "spread_mae": 11.893209457397461,
+        "spread_f1": 0.6485646612979631
+      }
+    }
+  },
+  "info": {
+    "epochs": 0,
+    "init_from": "c3_gat_hourmix_feat_jao24_out",
+    "n_params": 122369,
+    "graph": "interconnects",
+    "links": 180,
+    "links_shared_with_real_graph": 180,
+    "zone_pe": 0,
+    "time_encoding": "raw",
+    "hour_mixer": "bigru",
+    "history_window": 168,
+    "edge_feats": "none",
+    "message": "gat",
+    "edge_capacity": "none",
+    "feature_set": "own_asof+engineered+jao_lag24+outages",
+    "mixer_inputs": "all",
+    "mixer_columns": 42,
+    "heads": 4,
+    "zone_head": "none",
+    "constraints": null,
+    "init_check": {
+      "val": 0.0,
+      "test": 0.0
+    },
+    "rolling": {
+      "window_days": 730,
+      "epochs": 2,
+      "lr": 0.0001,
+      "start": "continue",
+      "weight_decay": 0.0,
+      "months": [
+        {
+          "month": "2024-04",
+          "predict_days": 30,
+          "finetune": null,
+          "finetune_days": 0,
+          "train_loss": [],
+          "seconds": 0.3
+        },
+        {
+          "month": "2024-05",
+          "predict_days": 31,
+          "finetune": [
+            "2022-05-02",
+            "2024-04-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20690993470688387,
+            0.20511088044676062
+          ],
+          "seconds": 40.1
+        },
+        {
+          "month": "2024-06",
+          "predict_days": 30,
+          "finetune": [
+            "2022-06-02",
+            "2024-05-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20669161840660932,
+            0.20591812566535114
+          ],
+          "seconds": 40.2
+        },
+        {
+          "month": "2024-07",
+          "predict_days": 31,
+          "finetune": [
+            "2022-07-02",
+            "2024-06-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20762234501642723,
+            0.20731488147827043
+          ],
+          "seconds": 38.3
+        },
+        {
+          "month": "2024-08",
+          "predict_days": 31,
+          "finetune": [
+            "2022-08-02",
+            "2024-07-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20800483406406559,
+            0.20740001348599996
+          ],
+          "seconds": 35.7
+        },
+        {
+          "month": "2024-09",
+          "predict_days": 30,
+          "finetune": [
+            "2022-09-02",
+            "2024-08-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20785418087488985,
+            0.2074796491289792
+          ],
+          "seconds": 37.3
+        },
+        {
+          "month": "2024-10",
+          "predict_days": 31,
+          "finetune": [
+            "2022-10-02",
+            "2024-09-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20738889570922067,
+            0.20700180224359851
+          ],
+          "seconds": 39.6
+        },
+        {
+          "month": "2024-11",
+          "predict_days": 30,
+          "finetune": [
+            "2022-11-02",
+            "2024-10-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20703741009921245,
+            0.20657017680063638
+          ],
+          "seconds": 40.0
+        },
+        {
+          "month": "2024-12",
+          "predict_days": 31,
+          "finetune": [
+            "2022-12-02",
+            "2024-11-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20628428393847323,
+            0.2057356407789335
+          ],
+          "seconds": 40.6
+        },
+        {
+          "month": "2025-01",
+          "predict_days": 31,
+          "finetune": [
+            "2023-01-02",
+            "2024-12-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20695734268998447,
+            0.2068094694042859
+          ],
+          "seconds": 40.3
+        },
+        {
+          "month": "2025-02",
+          "predict_days": 28,
+          "finetune": [
+            "2023-02-02",
+            "2025-01-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.207190529736754,
+            0.2069661946329352
+          ],
+          "seconds": 40.8
+        },
+        {
+          "month": "2025-03",
+          "predict_days": 31,
+          "finetune": [
+            "2023-03-02",
+            "2025-02-28"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20753304003036185,
+            0.2072861909866333
+          ],
+          "seconds": 40.1
+        },
+        {
+          "month": "2025-04",
+          "predict_days": 30,
+          "finetune": [
+            "2023-04-02",
+            "2025-03-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.20940336470734583,
+            0.20905793235726552
+          ],
+          "seconds": 40.5
+        },
+        {
+          "month": "2025-05",
+          "predict_days": 31,
+          "finetune": [
+            "2023-05-02",
+            "2025-04-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.21235181852562787,
+            0.211781853559899
+          ],
+          "seconds": 41.1
+        },
+        {
+          "month": "2025-06",
+          "predict_days": 30,
+          "finetune": [
+            "2023-06-02",
+            "2025-05-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.2150317855077247,
+            0.21464374477732673
+          ],
+          "seconds": 42.3
+        },
+        {
+          "month": "2025-07",
+          "predict_days": 31,
+          "finetune": [
+            "2023-07-02",
+            "2025-06-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.21901725281591286,
+            0.21854342565144577
+          ],
+          "seconds": 40.0
+        },
+        {
+          "month": "2025-08",
+          "predict_days": 31,
+          "finetune": [
+            "2023-08-02",
+            "2025-07-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.21915939597234335,
+            0.2185026130447649
+          ],
+          "seconds": 40.1
+        },
+        {
+          "month": "2025-09",
+          "predict_days": 30,
+          "finetune": [
+            "2023-09-02",
+            "2025-08-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.21977248600084487,
+            0.21933393796829329
+          ],
+          "seconds": 42.1
+        },
+        {
+          "month": "2025-10",
+          "predict_days": 31,
+          "finetune": [
+            "2023-10-02",
+            "2025-09-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.22214812179134316,
+            0.22136331592520622
+          ],
+          "seconds": 40.1
+        },
+        {
+          "month": "2025-11",
+          "predict_days": 30,
+          "finetune": [
+            "2023-11-02",
+            "2025-10-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.2217623326876392,
+            0.22143083476040462
+          ],
+          "seconds": 41.9
+        },
+        {
+          "month": "2025-12",
+          "predict_days": 31,
+          "finetune": [
+            "2023-12-02",
+            "2025-11-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.2215831603089424,
+            0.22127336843373024
+          ],
+          "seconds": 40.7
+        },
+        {
+          "month": "2026-01",
+          "predict_days": 31,
+          "finetune": [
+            "2024-01-02",
+            "2025-12-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.2207638527432533,
+            0.22066460019105102
+          ],
+          "seconds": 40.3
+        },
+        {
+          "month": "2026-02",
+          "predict_days": 28,
+          "finetune": [
+            "2024-02-02",
+            "2026-01-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.22178419452824005,
+            0.22120938795070125
+          ],
+          "seconds": 40.6
+        },
+        {
+          "month": "2026-03",
+          "predict_days": 31,
+          "finetune": [
+            "2024-03-01",
+            "2026-02-28"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.22359524859140997,
+            0.22312910295512578
+          ],
+          "seconds": 41.3
+        },
+        {
+          "month": "2026-04",
+          "predict_days": 30,
+          "finetune": [
+            "2024-04-01",
+            "2026-03-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.2276431048569614,
+            0.22722972362008814
+          ],
+          "seconds": 40.6
+        },
+        {
+          "month": "2026-05",
+          "predict_days": 31,
+          "finetune": [
+            "2024-05-01",
+            "2026-04-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.23020212413513497,
+            0.22964235315584156
+          ],
+          "seconds": 40.4
+        },
+        {
+          "month": "2026-06",
+          "predict_days": 30,
+          "finetune": [
+            "2024-06-01",
+            "2026-05-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.23070818055165956,
+            0.23014773375367464
+          ],
+          "seconds": 40.9
+        },
+        {
+          "month": "2026-07",
+          "predict_days": 31,
+          "finetune": [
+            "2024-07-01",
+            "2026-06-30"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.23145214172258768,
+            0.23085720849363772
+          ],
+          "seconds": 40.7
+        },
+        {
+          "month": "2026-08",
+          "predict_days": 31,
+          "finetune": [
+            "2024-08-01",
+            "2026-07-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.23038306795570948,
+            0.22989531886087705
+          ],
+          "seconds": 41.2
+        },
+        {
+          "month": "2026-09",
+          "predict_days": 30,
+          "finetune": [
+            "2024-09-01",
+            "2026-08-31"
+          ],
+          "finetune_days": 730,
+          "train_loss": [
+            0.23038611714154072,
+            0.22996060750255845
+          ],
+          "seconds": 41.0
+        }
+      ]
+    },
+    "static_metrics": {
+      "val": {
+        "all": {
+          "n_hours": 376680,
+          "mae": 17.23814582824707,
+          "rmse": 31.89203643798828,
+          "rel_mae": 0.5718168220351503,
+          "spread_mae": 14.270694732666016,
+          "spread_f1": 0.7162734518830678
+        },
+        "pre_2025-10": {
+          "n_hours": 376680,
+          "mae": 17.23814582824707,
+          "rmse": 31.89203643798828,
+          "rel_mae": 0.5718168220351503,
+          "spread_mae": 14.270694732666016,
+          "spread_f1": 0.7162734518830678
+        },
+        "summer": {
+          "n_hours": 94944,
+          "mae": 16.930635452270508,
+          "rmse": 31.290843963623047,
+          "rel_mae": 0.7000719747194122,
+          "spread_mae": 15.322641372680664,
+          "spread_f1": 0.7418860708741557
+        },
+        "core_zones": {
+          "n_hours": 105120,
+          "mae": 19.816070556640625,
+          "rmse": 36.235713958740234,
+          "rel_mae": 0.5844906978955287,
+          "spread_mae": 14.16835880279541,
+          "spread_f1": 0.653621887713151
+        }
+      },
+      "test": {
+        "all": {
+          "n_hours": 565320,
+          "mae": 17.966506958007812,
+          "rmse": 29.55772590637207,
+          "rel_mae": 0.6193481567279018,
+          "spread_mae": 14.272540092468262,
+          "spread_f1": 0.727057153201484
+        },
+        "pre_2025-10": {
+          "n_hours": 188856,
+          "mae": 15.623665809631348,
+          "rmse": 25.278654098510742,
+          "rel_mae": 0.6601467710892271,
+          "spread_mae": 12.887819290161133,
+          "spread_f1": 0.7171843386154868
+        },
+        "post_2025-10": {
+          "n_hours": 376464,
+          "mae": 19.14181137084961,
+          "rmse": 31.486068725585938,
+          "rel_mae": 0.6040622522592094,
+          "spread_mae": 14.967124938964844,
+          "spread_f1": 0.7317003005845725
+        },
+        "summer": {
+          "n_hours": 189720,
+          "mae": 17.270122528076172,
+          "rmse": 28.1112003326416,
+          "rel_mae": 0.672551015208707,
+          "spread_mae": 13.977097511291504,
+          "spread_f1": 0.7256282575028359
+        },
+        "core_zones": {
+          "n_hours": 157824,
+          "mae": 19.671606063842773,
+          "rmse": 31.90835952758789,
+          "rel_mae": 0.6425274380918028,
+          "spread_mae": 12.490133285522461,
+          "spread_f1": 0.6369858477027355
+        }
+      }
+    }
+  },
+  "datasets": {
+    "zone_nodes_hourly": "v1.0",
+    "zone_edges_hourly": "v1.0",
+    "zone_features_hourly": "v1.2",
+    "constraints_hourly": "v1.0",
+    "constraint_catalog": "v1.0",
+    "entsoe_wind_solar_forecast": "v1.0",
+    "entsoe_generation_outages": "v1.0"
+  },
+  "git": "651e004",
+  "ran_at": "2026-12-06T19:50:36+00:00"
+}

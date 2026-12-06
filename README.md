@@ -431,6 +431,40 @@ Result: tomorrow's wind and solar are worth more than anything else tried, and a
 - **Constraints still add about 0.1 on top.** With tomorrow's wind and solar in the model, the summaries add 0.10 and constraint nodes 0.13 when fine-tuned, the same as without. Knowing what loads the constraints did not make them more useful.
 - **How far to trust it.** One seed per run. The publication check is one day. The API returns the latest revision of a forecast, so even the safe version may hold values revised after the fact.
 
+### Generation outages as inputs (not a checkpoint)
+
+A second input about the delivery day's supply, and one with clean timing: the generation capacity that is out, as announced by the cutoff. The raw table is `entsoe_generation_outages` v1.0, built from ENTSO-E's bulk files of item 15.1.A-D (`scripts/datasets/pull_entsoe_files.py`, `build_entsoe_generation_outages.py`). Outage records are revised, often many times, and the bulk files keep every version with its publication time; for an hour of delivery day D the table counts only the newest version published by 10:00 UTC on D-1, so an outage prolonged or announced after the cutoff is not in the value (`tests/test_outage_build.py`). Over all areas the announced capacity out is 98% of what turned out. Nine zone features are computed from it by `epgnn/data/outages.py` and stored in `zone_features_hourly` v1.2: the share of the reporting fleet that is out, the capacity out against the zone's normal load and its change on last week, the forced, nuclear, fossil and hydro parts, and the same ratio for the neighbours and for all zones together.
+
+```bash
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_out.yaml             # fit once, 50 epochs
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_out_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
+```
+
+Each run adds the outage columns to a model that already has a score, so the difference is the effect of outages alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
+
+| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the same model without outages |
+|---|---|---|---|---|---|---|
+| `out` | `e50` (no constraints) + outages | 17.32 | 18.13 | 19.75 | 14.13 | -0.58 [-0.82, -0.35] |
+| `jao24_out` | `jao24` (the best model) + outages | 17.24 | 17.97 | 19.67 | 14.27 | +0.17 [+0.04, +0.30] |
+| `jao24_ws24_out` | `jao24_ws24` (+ the wind and solar forecast of one day earlier) + outages | 17.21 | 17.46 | 19.09 | 14.10 | +0.15 [+0.05, +0.24] |
+| `jao24_ws_out` | `jao24_ws` (+ the wind and solar forecast of the delivery hour) + outages | 14.55 | 15.31 | 16.24 | 13.10 | -0.06 [-0.20, +0.07] |
+
+Fine-tuned every month:
+
+| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the same model without outages |
+|---|---|---|---|---|---|---|
+| `out_rolling` | `out` fine-tuned | 17.16 | 16.89 | 17.91 | 13.54 | -0.03 [-0.12, +0.05] |
+| `jao24_out_rolling` | `jao24_out` fine-tuned | 17.05 | 16.80 | 17.91 | 13.59 | -0.02 [-0.11, +0.08] |
+| `jao24_ws24_out_rolling` | `jao24_ws24_out` fine-tuned | 17.02 | 16.63 | 17.75 | 13.58 | -0.01 [-0.08, +0.06] |
+| `jao24_ws_out_rolling` | `jao24_ws_out` fine-tuned | 14.32 | 14.11 | 14.45 | 12.45 | -0.04 [-0.11, +0.03] |
+
+Result: outages add nothing that the model can use beyond what it already has.
+
+- **Fine-tuned, no difference in any of the four settings.** Every interval includes zero, and neither the Core zones nor the spreads move (spreads are 0.11 worse in the last row).
+- **Fit once, they help only the model without constraint inputs**, by 0.58 (1.07 on the Core zones). With the constraint summaries already in, they are neutral to slightly worse. This is the pattern of the constraint forms: a model that is going stale gains from any fresh signal about the state of the market, the signals overlap, and monthly fine-tuning supplies the same from recent prices.
+- **Why so little.** Capacity out as announced is mostly planned and changes slowly, and maintenance is scheduled for periods of low demand: within a zone its level hardly correlates with the hourly price (median correlation 0.0 on the test period). Yesterday's prices already reflect which plants are offline.
+- **How far to trust it.** One seed per run. Reporting differs by country (a few areas file records late or after the fact, Croatia files none), and only units of 100 MW and plants of 200 MW and more are in the source.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
