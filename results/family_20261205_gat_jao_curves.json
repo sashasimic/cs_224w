@@ -1,0 +1,497 @@
+{
+  "name": "family_20261205_gat_jao_curves",
+  "config": {
+    "model": "gat_scope",
+    "graph": "interconnects",
+    "positional": true,
+    "history": "base",
+    "day_inputs": "own_cyclic_asof_jao",
+    "price_curves": true,
+    "strict_inputs": true,
+    "history_window": 168,
+    "hidden": 64,
+    "heads": 4,
+    "layers": 2,
+    "ffn": 128,
+    "mlp_hidden": 128,
+    "dropout": 0.1,
+    "fit_splits": [
+      "pretrain",
+      "train"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "epochs": 50,
+    "lr": 0.001,
+    "patience": 8,
+    "batch_days": 16,
+    "spread_weight": 0.5,
+    "seed": 0,
+    "name": "family_20261205_gat_jao_curves",
+    "device": "cuda"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 376680,
+        "mae": 18.046518325805664,
+        "rmse": 32.295379638671875,
+        "rel_mae": 0.5986318285433982,
+        "spread_mae": 14.580458641052246,
+        "spread_f1": 0.7209941915727813
+      },
+      "pre_2025-10": {
+        "n_hours": 376680,
+        "mae": 18.046518325805664,
+        "rmse": 32.295379638671875,
+        "rel_mae": 0.5986318285433982,
+        "spread_mae": 14.580458641052246,
+        "spread_f1": 0.7209941915727813
+      },
+      "summer": {
+        "n_hours": 94944,
+        "mae": 17.325347900390625,
+        "rmse": 30.57578468322754,
+        "rel_mae": 0.716393105948112,
+        "spread_mae": 15.490723609924316,
+        "spread_f1": 0.7448150369099067
+      },
+      "core_zones": {
+        "n_hours": 105120,
+        "mae": 20.71904754638672,
+        "rmse": 36.08620071411133,
+        "rel_mae": 0.611124719479764,
+        "spread_mae": 14.645580291748047,
+        "spread_f1": 0.6555172614604344
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 565320,
+        "mae": 18.785682678222656,
+        "rmse": 30.6872501373291,
+        "rel_mae": 0.6475870889553585,
+        "spread_mae": 14.368950843811035,
+        "spread_f1": 0.7333630183050779
+      },
+      "pre_2025-10": {
+        "n_hours": 188856,
+        "mae": 16.166563034057617,
+        "rmse": 26.083871841430664,
+        "rel_mae": 0.6830858081951906,
+        "spread_mae": 12.963924407958984,
+        "spread_f1": 0.7219154795946605
+      },
+      "post_2025-10": {
+        "n_hours": 376464,
+        "mae": 20.099584579467773,
+        "rmse": 32.75377655029297,
+        "rel_mae": 0.6342869070916397,
+        "spread_mae": 15.073722839355469,
+        "spread_f1": 0.7387347946316826
+      },
+      "summer": {
+        "n_hours": 189720,
+        "mae": 17.849721908569336,
+        "rmse": 29.017370223999023,
+        "rel_mae": 0.6951223751473118,
+        "spread_mae": 13.959648132324219,
+        "spread_f1": 0.7328675114795462
+      },
+      "core_zones": {
+        "n_hours": 157824,
+        "mae": 20.649459838867188,
+        "rmse": 33.377784729003906,
+        "rel_mae": 0.6744667662206673,
+        "spread_mae": 12.625204086303711,
+        "spread_f1": 0.6423580464842601
+      }
+    }
+  },
+  "info": {
+    "epochs": 41,
+    "best_epoch": 33,
+    "best_val": 0.2572666160864373,
+    "history": [
+      {
+        "epoch": 1,
+        "train": 0.21084229201523522,
+        "val": 0.3293710231781006,
+        "seconds": 8.4
+      },
+      {
+        "epoch": 2,
+        "train": 0.19127845898186532,
+        "val": 0.31269167416716276,
+        "seconds": 8.3
+      },
+      {
+        "epoch": 3,
+        "train": 0.18307804981221246,
+        "val": 0.3040037478486153,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 4,
+        "train": 0.17952613700694353,
+        "val": 0.2932661399449388,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 5,
+        "train": 0.1739732060189505,
+        "val": 0.2875653105239346,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 6,
+        "train": 0.17099066606360813,
+        "val": 0.28231019222573056,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 7,
+        "train": 0.16946689628245148,
+        "val": 0.28442725514712397,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 8,
+        "train": 0.16672186211982992,
+        "val": 0.2815217447607485,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 9,
+        "train": 0.16625635756672397,
+        "val": 0.27401936152209977,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 10,
+        "train": 0.1630061245364206,
+        "val": 0.2735153141087049,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 11,
+        "train": 0.16254021049811918,
+        "val": 0.2743330521942818,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 12,
+        "train": 0.16347229663484167,
+        "val": 0.27360605066769744,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 13,
+        "train": 0.1615531919180971,
+        "val": 0.282519745745071,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 14,
+        "train": 0.16116213287887404,
+        "val": 0.27709192715279046,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 15,
+        "train": 0.16072922086957045,
+        "val": 0.2776899371245136,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 16,
+        "train": 0.1598814195705101,
+        "val": 0.2737841792302589,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 17,
+        "train": 0.1584245773039108,
+        "val": 0.26766809796633784,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 18,
+        "train": 0.15883971672595398,
+        "val": 0.2709721178224642,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 19,
+        "train": 0.1580798697657574,
+        "val": 0.2712434062402542,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 20,
+        "train": 0.1564769454218801,
+        "val": 0.280110286114967,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 21,
+        "train": 0.15605947566198583,
+        "val": 0.2719654156737132,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 22,
+        "train": 0.15574497255996497,
+        "val": 0.26130878059831386,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 23,
+        "train": 0.15503347279065635,
+        "val": 0.2668493884067013,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 24,
+        "train": 0.155581863900573,
+        "val": 0.2638018470104427,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 25,
+        "train": 0.15396538117410255,
+        "val": 0.25970256426563004,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 26,
+        "train": 0.15351211678495133,
+        "val": 0.26175169822287886,
+        "seconds": 8.3
+      },
+      {
+        "epoch": 27,
+        "train": 0.15442584026227787,
+        "val": 0.25831281077371887,
+        "seconds": 8.3
+      },
+      {
+        "epoch": 28,
+        "train": 0.15294466040833146,
+        "val": 0.26243306039130854,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 29,
+        "train": 0.15303618946059216,
+        "val": 0.259697805365471,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 30,
+        "train": 0.15327337108752753,
+        "val": 0.2609174512020529,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 31,
+        "train": 0.15315098452223838,
+        "val": 0.26208013924833845,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 32,
+        "train": 0.15109958535031232,
+        "val": 0.26114639043807986,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 33,
+        "train": 0.1509004098620084,
+        "val": 0.2572666160864373,
+        "seconds": 8.0
+      },
+      {
+        "epoch": 34,
+        "train": 0.15223333040246764,
+        "val": 0.265314402890532,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 35,
+        "train": 0.15073089864645295,
+        "val": 0.2590789931277706,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 36,
+        "train": 0.1502414668443153,
+        "val": 0.2640659755223418,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 37,
+        "train": 0.14997299986842302,
+        "val": 0.2614269545633499,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 38,
+        "train": 0.15130947605443087,
+        "val": 0.2604735841489818,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 39,
+        "train": 0.14956993233057655,
+        "val": 0.2646583427305091,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 40,
+        "train": 0.14973552566586718,
+        "val": 0.26572432624150627,
+        "seconds": 8.1
+      },
+      {
+        "epoch": 41,
+        "train": 0.14858730522117622,
+        "val": 0.2584809381667882,
+        "seconds": 8.1
+      }
+    ],
+    "n_params": 100417,
+    "graph": "interconnects",
+    "edges": 174,
+    "positional": true,
+    "history_cols": [
+      "price_lag24",
+      "price_lag168",
+      "load_fc",
+      "net_import",
+      "temp_pw",
+      "temp_anom",
+      "wind_cf",
+      "solar_cf"
+    ],
+    "day_inputs": [
+      "price_lag24",
+      "price_lag168",
+      "load_fc",
+      "temp_pw_asof",
+      "temp_anom_asof",
+      "wind_cf_asof",
+      "solar_cf_asof",
+      "net_import_lag48",
+      "hour_sin",
+      "hour_cos",
+      "dow_sin",
+      "dow_cos",
+      "month_sin",
+      "month_cos",
+      "jao_n_exposed_lag24",
+      "jao_min_ram_exposed_lag24",
+      "jao_tightness_lag24",
+      "jao_amr_share_exposed_lag24",
+      "jao_min_ram_grid_exposed_lag24",
+      "jao_tightness_grid_lag24",
+      "price_d-1_h00",
+      "price_d-1_h01",
+      "price_d-1_h02",
+      "price_d-1_h03",
+      "price_d-1_h04",
+      "price_d-1_h05",
+      "price_d-1_h06",
+      "price_d-1_h07",
+      "price_d-1_h08",
+      "price_d-1_h09",
+      "price_d-1_h10",
+      "price_d-1_h11",
+      "price_d-1_h12",
+      "price_d-1_h13",
+      "price_d-1_h14",
+      "price_d-1_h15",
+      "price_d-1_h16",
+      "price_d-1_h17",
+      "price_d-1_h18",
+      "price_d-1_h19",
+      "price_d-1_h20",
+      "price_d-1_h21",
+      "price_d-1_h22",
+      "price_d-1_h23",
+      "price_d-2_h00",
+      "price_d-2_h01",
+      "price_d-2_h02",
+      "price_d-2_h03",
+      "price_d-2_h04",
+      "price_d-2_h05",
+      "price_d-2_h06",
+      "price_d-2_h07",
+      "price_d-2_h08",
+      "price_d-2_h09",
+      "price_d-2_h10",
+      "price_d-2_h11",
+      "price_d-2_h12",
+      "price_d-2_h13",
+      "price_d-2_h14",
+      "price_d-2_h15",
+      "price_d-2_h16",
+      "price_d-2_h17",
+      "price_d-2_h18",
+      "price_d-2_h19",
+      "price_d-2_h20",
+      "price_d-2_h21",
+      "price_d-2_h22",
+      "price_d-2_h23",
+      "price_d-7_h00",
+      "price_d-7_h01",
+      "price_d-7_h02",
+      "price_d-7_h03",
+      "price_d-7_h04",
+      "price_d-7_h05",
+      "price_d-7_h06",
+      "price_d-7_h07",
+      "price_d-7_h08",
+      "price_d-7_h09",
+      "price_d-7_h10",
+      "price_d-7_h11",
+      "price_d-7_h12",
+      "price_d-7_h13",
+      "price_d-7_h14",
+      "price_d-7_h15",
+      "price_d-7_h16",
+      "price_d-7_h17",
+      "price_d-7_h18",
+      "price_d-7_h19",
+      "price_d-7_h20",
+      "price_d-7_h21",
+      "price_d-7_h22",
+      "price_d-7_h23"
+    ],
+    "attention": {
+      "graphs": 4800,
+      "mean_neighbour_share": 1.0,
+      "mean_uniform_share": 0.08787878787878788,
+      "lift": 11.379310344827587
+    }
+  },
+  "datasets": {
+    "zone_nodes_hourly": "v1.0",
+    "zone_edges_hourly": "v1.0"
+  },
+  "git": "2b7099c",
+  "ran_at": "2026-12-05T00:04:41+00:00",
+  "local_training": {
+    "suite": "runs/model_families/20261205",
+    "job": "gat_jao_curves",
+    "provenance": "runs/model_families/20261205/gat_jao_curves/provenance.json",
+    "architecture": "runs/model_families/20261205/gat_jao_curves/architecture.json",
+    "protocol": "Static fits, seed 0, all available pretrain+train rows (2016-01-01 through 2024-03-31). Validation selects stopping; test only scores. No synthetic augmentation or rolling adaptation.",
+    "fit_period": [
+      "2016-01-01",
+      "2024-03-31"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Check ENTSO-E coverage and retry missing historical hours
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__ROOT__
+Environment=PYTHONUNBUFFERED=1
+Environment=ENTSOE_TOKEN_FILE=__TOKEN_FILE__
+ExecStart=__PYTHON__ scripts/operations/extend_dataset.py --entsoe-only --output __ROOT__/runs/data_extension/20261205
+TimeoutStartSec=3h
+Nice=10
+
+[Install]
+WantedBy=default.target

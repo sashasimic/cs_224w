@@ -1,0 +1,24 @@
+<h1>Morning weather improves the price forecast</h1>
+<p class="lead">Training the physical GAT with next-day temperature, wind and solar forecasts reduced price MAE by €2.32/MWh in the six zones with weather inputs. The improvement averaged €0.58/MWh across all 43 scored zones.</p>
+<p><a href="weather-replay.html">See the 90-day daily fine-tuning replay</a></p>
+<section>
+  <h2>What the model sees before the auction</h2>
+  <div class="flow">
+    <div><strong>D−1 at 00:00 UTC</strong><p>ECMWF initializes the run used for tomorrow’s delivery hours.</p></div>
+    <div><strong>Six bidding zones</strong><p>Combine six sampling points per zone into temperature and fractional wind and solar power proxies.</p></div>
+    <div><strong>D−1 at 10:00 UTC</strong><p>Add those three channels alongside the existing inputs to generate the price forecast.</p></div>
+  </div>
+  <p class="meta">Archive data from <a href="https://open-meteo.com/en/docs/single-runs-api">Open-Meteo</a>. The run initialization is known. Historical provider receipt times are unverified.</p>
+</section>
+<section>
+  <h2>Does the model learn more from weather during the initial fit?</h2>
+  <div id="weather-fresh"></div>
+  <p id="weather-mask" class="meta"></p>
+  <figure class="panel"><h3>Price MAE change by zone</h3><div id="weather-by-zone"></div>
+    <figcaption>August–September 2026 historical test subset. Differences are weather minus baseline in EUR/MWh, seed 0. Bars show the size of the reduction over 1,464 matched hours per zone.</figcaption>
+  </figure>
+</section>
+<section>
+  <h2>What if the model sees weather only during fine-tuning?</h2>
+  <div id="weather-update"></div>
+</section>

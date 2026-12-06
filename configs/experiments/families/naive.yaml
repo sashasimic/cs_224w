@@ -1,0 +1,10 @@
+model: naive
+fit_splits:
+- pretrain
+- train
+eval_splits:
+- val
+- test
+name: family_20261205_naive
+seed: 0
+device: cpu

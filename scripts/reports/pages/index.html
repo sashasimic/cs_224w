@@ -1,7 +1,21 @@
 <h1>What improved the price forecast?</h1>
 <p class="lead">More training on recent real prices produced the clearest improvement. The current block-bootstrap recipe and yesterday’s JAO constraints added little once we controlled for the training budget.</p>
 <p>We predict hourly day-ahead electricity prices across European bidding zones with a shared GRU and interconnector GAT. This review follows the questions behind each experiment and provides the scores, controls and limits of the evidence.</p>
+<figure class="family-map">
+  <h2>Five ways to forecast the same hourly price</h2>
+  <figcaption>Follow each row from the observations to the model that turns them into a price. Graph attention lets a zone learn how much weight to give each connected zone.</figcaption>
+  <div><span>Earlier auction prices</span><i aria-hidden="true">→</i><a href="models.html?model=family_20261205_naive_weekly#model-summary">Historical price rules</a></div>
+  <div><span>Price and load curves</span><i aria-hidden="true">→</i><a href="models.html?model=family_20261205_lear#model-summary">LEAR · linear regression</a></div>
+  <div><span>Hourly features, optionally averaged across neighbours</span><i aria-hidden="true">→</i><a href="models.html?model=family_20261205_xgb_neighbours#model-summary">XGBoost · decision trees</a></div>
+  <div><span>A week of zone history + hourly inputs</span><i aria-hidden="true">→</i><a href="models.html?model=family_20261205_gru_mlp#model-summary">GRU · own-zone prediction</a></div>
+  <div><span>Zone history + hourly inputs + graph position</span><i aria-hidden="true">→</i><a href="models.html?model=family_20261205_gat_interconnects_curves#model-summary">GRU + graph attention</a></div>
+  <p><a href="models.html#score-overview">See all model scores</a> · <a href="models.html#architecture-pair">Compare architectures side by side</a></p>
+</figure>
 <div class="route">
+  <article class="map-route"><h2><a href="models.html">Browse models and architectures</a></h2><p>Explore locally trained baselines, LEAR, XGBoost, GRU–MLP and GAT variants. Inspect each layer, aggregation, normalization and dropout beside its recorded validation and test scores.</p></article>
+  <article class="map-route"><h2><a href="morning-weather.html">Morning weather forecasts</a></h2><p>See how tomorrow’s wind, solar and temperature forecasts affected price error, and follow the 90-day daily fine-tuning replay.</p></article>
+  <article class="map-route"><h2><a href="weather-replay.html">90-day daily adaptation replay</a></h2><p>Follow the weather-aware GAT from 27 August through 24 November. Compare daily fine-tuning with a frozen copy, weekly persistence and our load-based price benchmark.</p></article>
+  <article class="map-route"><h2><a href="latest.html">Latest daily forecasts</a></h2><p>Fresh ENTSO-E inputs and weather, a frozen morning GAT forecast, and the published auction result when available.</p></article>
   <article class="map-route">
     <h2><a href="europe-map.html">Europe graph timeline</a></h2>
     <p>Explore bidding zones and interconnectors on the map, starting in 2016. Step through 19 graph changes, zoom in, or play the timeline.</p>

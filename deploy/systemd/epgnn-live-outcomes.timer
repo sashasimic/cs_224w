@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh day-ahead auction outcomes every afternoon and evening
+
+[Timer]
+OnCalendar=*-*-* 13:30:00 UTC
+OnCalendar=*-*-* 18:30:00 UTC
+AccuracySec=1s
+Persistent=true
+Unit=epgnn-live-outcomes.service
+
+[Install]
+WantedBy=timers.target

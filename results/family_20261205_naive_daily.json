@@ -1,0 +1,115 @@
+{
+  "name": "family_20261205_naive_daily",
+  "config": {
+    "model": "naive",
+    "fit_splits": [
+      "pretrain",
+      "train"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "name": "family_20261205_naive",
+    "seed": 0,
+    "device": "cpu",
+    "rule": "daily"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 376680,
+        "mae": 23.91595458984375,
+        "rmse": 41.69715881347656,
+        "rel_mae": 0.7933304014108153,
+        "spread_mae": 17.001455307006836,
+        "spread_f1": 0.7166470894183512
+      },
+      "pre_2025-10": {
+        "n_hours": 376680,
+        "mae": 23.91595458984375,
+        "rmse": 41.69715881347656,
+        "rel_mae": 0.7933304014108153,
+        "spread_mae": 17.001455307006836,
+        "spread_f1": 0.7166470894183512
+      },
+      "summer": {
+        "n_hours": 94944,
+        "mae": 22.814495086669922,
+        "rmse": 39.28669357299805,
+        "rel_mae": 0.9433661644052125,
+        "spread_mae": 17.57758331298828,
+        "spread_f1": 0.7455934359710134
+      },
+      "core_zones": {
+        "n_hours": 105120,
+        "mae": 28.76528549194336,
+        "rmse": 47.2446174621582,
+        "rel_mae": 0.8484548813193354,
+        "spread_mae": 16.39433479309082,
+        "spread_f1": 0.644710519243976
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 565104,
+        "mae": 23.77914810180664,
+        "rmse": 39.21223068237305,
+        "rel_mae": null,
+        "spread_mae": 16.48869514465332,
+        "spread_f1": 0.734512528644884
+      },
+      "pre_2025-10": {
+        "n_hours": 188856,
+        "mae": 20.53859519958496,
+        "rmse": 33.973236083984375,
+        "rel_mae": 0.8678172887797219,
+        "spread_mae": 14.726351737976074,
+        "spread_f1": 0.7277284721245202
+      },
+      "post_2025-10": {
+        "n_hours": 376248,
+        "mae": 25.40572738647461,
+        "rmse": 41.59392166137695,
+        "rel_mae": null,
+        "spread_mae": 17.373117446899414,
+        "spread_f1": 0.7376902561674805
+      },
+      "summer": {
+        "n_hours": 189552,
+        "mae": 22.194141387939453,
+        "rmse": 36.455020904541016,
+        "rel_mae": null,
+        "spread_mae": 15.317525863647461,
+        "spread_f1": 0.7459952694295291
+      },
+      "core_zones": {
+        "n_hours": 157824,
+        "mae": 26.31859588623047,
+        "rmse": 42.07647705078125,
+        "rel_mae": 0.859635961297292,
+        "spread_mae": 14.062501907348633,
+        "spread_f1": 0.6326998101516701
+      }
+    }
+  },
+  "info": {
+    "parameters": 0,
+    "rule": "D-1 same hour"
+  },
+  "datasets": {
+    "zone_nodes_hourly": "v1.0",
+    "zone_edges_hourly": "v1.0"
+  },
+  "local_training": {
+    "suite": "runs/model_families/20261205",
+    "job": "naive",
+    "provenance": "runs/model_families/20261205/naive/provenance.json",
+    "architecture": null,
+    "protocol": "Static fits, seed 0, all available pretrain+train rows (2016-01-01 through 2024-03-31). Validation selects stopping; test only scores. No synthetic augmentation or rolling adaptation.",
+    "fit_period": [
+      "2016-01-01",
+      "2024-03-31"
+    ]
+  }
+}

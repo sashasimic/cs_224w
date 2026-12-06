@@ -1,0 +1,13 @@
+model: lear
+fit_splits:
+- pretrain
+- train
+eval_splits:
+- val
+- test
+name: family_20261205_lear
+seed: 0
+device: cpu
+weather: false
+calibration: static
+fallback: similar_day

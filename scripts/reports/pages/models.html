@@ -1,0 +1,70 @@
+<h1>Inside the models</h1>
+<p class="lead">Compare price errors across the model families, then follow the changes between two architectures.</p>
+<p><a href="#score-overview">Model scores</a> · <a href="#architecture-pair">Architecture comparison</a> · <a href="#model-summary">Inspect a single model</a></p>
+<section id="score-overview">
+  <h2>How accurately did each model forecast prices?</h2>
+  <label class="plot-split">Evaluation split<select id="plot-split"><option value="test">Test</option><option value="val">Validation</option></select></label>
+  <p id="plot-scope" class="metric-note"></p>
+  <figure><figcaption>Price MAE in EUR/MWh, measured from zero. Shorter bars mean smaller errors. Each label opens that model in the architecture comparison.</figcaption>
+  <div id="score-bars"></div></figure>
+  <p class="meta">The deployed checkpoint has a separate weather evaluation. <a href="#model-comparison">Browse scores by protocol</a>.</p>
+</section>
+<section id="architecture-pair">
+  <h2>What changes between two architectures?</h2>
+  <p>Read from the reference on the left to the comparison on the right. Select an example or choose any two saved models.</p>
+  <div id="pair-examples" class="pair-examples"></div>
+  <div class="controls"><label>Reference<select id="pair-left"></select></label><button type="button" id="pair-swap">Swap sides</button><label>Comparison<select id="pair-right"></select></label></div>
+  <p id="pair-summary" aria-live="polite"></p>
+  <div id="pair-flow"></div>
+</section>
+<div id="model-summary" class="model-summary" aria-live="polite"></div>
+<div id="model-scorecards" class="model-scorecards"></div>
+<p id="model-score-context" class="metric-note"></p>
+<section>
+  <div class="model-section-head"><h2>Architecture browser</h2><label class="model-inline"><input type="checkbox" id="model-expand"> Expand all operations</label></div>
+  <p id="model-architecture-summary" class="meta"></p>
+  <div class="model-inputs" id="model-inputs"></div>
+  <div class="architecture-browser">
+    <div id="model-flow" class="model-flow" aria-label="Model operations in computation order"></div>
+    <article id="model-inspector" class="model-inspector panel" aria-live="polite" aria-label="Selected operation details">
+      <p id="operation-position" class="meta"></p><h3 id="operation-title"></h3><p id="operation-shape" class="operation-shape"></p>
+      <p id="operation-description"></p><dl id="operation-properties"></dl><pre id="operation-formula" hidden></pre>
+      <div class="operation-navigation"><button type="button" id="operation-previous">Previous operation</button><button type="button" id="operation-next">Next operation</button></div>
+      <p id="operation-source" class="meta"></p>
+    </article>
+  </div>
+  <div id="model-message-panel" class="panel" hidden>
+    <h3 id="model-message-title">Who contributes to a zone?</h3>
+    <label class="model-zone-label">Destination zone<select id="model-zone"></select></label>
+    <svg id="model-message-graph" role="img" viewBox="0 0 640 340" aria-label="Sources contributing to the selected destination zone"></svg>
+    <p id="model-message-caption" class="meta"></p>
+    <details><summary>Complete contributor list</summary><p id="model-contributors"></p></details>
+  </div>
+  <details id="model-fitted-structure" class="model-source" hidden><summary>Recorded fitted structure</summary><pre id="model-fitted-code"></pre></details>
+  <details class="model-source"><summary>Configuration and source code</summary><p id="model-source-note" class="meta"></p>
+    <label>Source file<select id="model-source-file"></select></label><pre id="model-source-code"></pre>
+    <button type="button" id="model-download">Download model description</button>
+  </details>
+  <label class="model-share">Link to this model and operation<input id="model-share" readonly aria-label="Shareable model architecture URL"></label>
+</section>
+<section>
+  <h2>Compare the recorded results</h2>
+  <p>Compare static family runs or inspect the deployed checkpoint’s August–September 2026 weather evaluation.</p>
+  <div class="controls">
+    <label>Scoring protocol<select id="model-cohort"></select></label>
+    <label>Family<select id="model-family"><option value="all">All families</option></select></label>
+    <label>Metric<select id="model-metric"><option value="mae">Price MAE</option><option value="rmse">Price RMSE</option></select></label>
+    <label>Find a variant<input type="search" id="model-search" placeholder="e.g. monthly, self, XGBoost"></label>
+  </div>
+  <p id="model-comparison-context" class="metric-note"></p>
+  <p id="model-table-status" class="meta" aria-live="polite"></p>
+  <div class="table-wrap"><table id="model-comparison"><thead><tr><th>Model</th><th id="model-val-heading">Validation MAE</th><th id="model-test-heading">Test MAE</th><th>Evidence</th></tr></thead><tbody id="model-comparison-rows"></tbody></table></div>
+  <p class="metric-note"><strong>Reading the metrics:</strong> price MAE is the mean absolute error in recovered EUR/MWh; price RMSE is the square root of mean squared price error in the same units. Sample masks and training protocols may differ between runs. A dash means the source did not retain that metric. Rounded presentation scores are labelled separately from saved-run metrics. These previously inspected historical results remain exploratory.</p>
+</section>
+<section id="model-training" hidden><h2>Local family training</h2><p id="model-training-summary"></p><details><summary>Queue progress · refreshes every 30 seconds</summary><ul id="model-training-jobs"></ul></details><p class="meta">Completed fits are published automatically. Reload this page to load newly completed models. Presentation-only scores are retained in the catalogue archive.</p></section>
+<section>
+  <h2>Where these descriptions come from</h2>
+  <p id="model-provenance"></p>
+  <p>Layer descriptions follow the saved configurations and the implementation, including the placement of normalization, residual additions and dropout. “As-of” in an original model name refers to valid-time guards; the source weather and forecast revision vintages are not fully verified. The perfect-weather LEAR variant is an oracle ablation.</p>
+  <p><a href="model-data.json" download>Download the model catalogue and source hashes</a> · <a href="methods.html">Metric definitions and evaluation cohorts</a></p>
+</section>

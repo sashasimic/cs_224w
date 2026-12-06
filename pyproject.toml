@@ -22,6 +22,8 @@ model = [
   "pyyaml",
 ]
 
+geography = ["shapely>=2.1", "rasterio>=1.4"]
+
 [tool.mypy]
 python_version = "3.12"
 files = ["epgnn", "scripts"]

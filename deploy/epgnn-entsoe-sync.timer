@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily ENTSO-E data coverage and gap-repair check
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 Europe/Zurich
+RandomizedDelaySec=5m
+Persistent=true
+Unit=epgnn-entsoe-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -93,3 +93,6 @@ footer { margin-top:3rem; padding-top:1rem; border-top:1px solid var(--line); co
 .window-grid span { display:block; aspect-ratio:1; border-radius:2px; }
 .window-grid .original { background:var(--good); opacity:.7; }.window-grid .replayed { border:2px solid var(--good); }.window-grid .generated { background:var(--accent); }
 @media(max-width:600px) { .mixture-diagram { grid-template-columns:1fr; }.window-grid { grid-template-columns:repeat(25,minmax(0,1fr)); min-height:0; gap:2px; }.effect-value { font-size:.8125rem; }.effect-label { font-size:.875rem; } }
+
+.metric-note { border-left:2px solid var(--line); padding:.5rem .8rem; margin:.8rem 0 1.3rem; color:var(--muted); font-size:.875rem; line-height:1.6; }
+table caption { text-align:left; color:var(--muted); font-size:.875rem; padding-bottom:.6rem; }

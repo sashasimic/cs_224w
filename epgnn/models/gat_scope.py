@@ -170,7 +170,8 @@ class Block(nn.Module):
 class ScopeGAT(nn.Module):
     def __init__(self, n_hist: int, n_day: int, edges: np.ndarray, n_zones: int, pe: np.ndarray | None,
                  hidden: int = 64, heads: int = 4, layers: int = 2, ffn: int = 128, mlp_hidden: int = 128,
-                 dropout: float = 0.1, checkpoint_scores: bool = True) -> None:
+                 dropout: float = 0.1, checkpoint_scores: bool = True, *,
+                 graph_dropout: float | None = None, head_dropout: float | None = None) -> None:
         super().__init__()
         self.gru = nn.GRU(n_hist, hidden, batch_first=True)
         n_pe = 0 if pe is None else pe.shape[1]
@@ -180,8 +181,11 @@ class ScopeGAT(nn.Module):
             self.pe = None
         self.inp = nn.Linear(hidden + n_day + n_pe, hidden)
         e = torch.as_tensor(edges, dtype=torch.long)
-        self.blocks = nn.ModuleList(Block(hidden, heads, ffn, dropout, e, n_zones, checkpoint_scores) for _ in range(layers))
-        self.head = nn.Sequential(nn.LayerNorm(hidden), nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
+        graph_dropout = dropout if graph_dropout is None else graph_dropout
+        head_dropout = dropout if head_dropout is None else head_dropout
+        self.blocks = nn.ModuleList(Block(hidden, heads, ffn, graph_dropout, e, n_zones, checkpoint_scores)
+                                    for _ in range(layers))
+        self.head = nn.Sequential(nn.LayerNorm(hidden), nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(head_dropout),
                                   nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
 
     def forward(self, hist: torch.Tensor, xday: torch.Tensor, extra: dict | None = None,
@@ -327,10 +331,11 @@ def prepare(cfg: dict, fit_splits: list[str]) -> tuple[tensors.ZoneTensors, dict
 def build_model(cfg: dict, zones: list[str], edges: np.ndarray, pe: np.ndarray | None,
                 n_hist: int, n_day: int, ext=None) -> ScopeGAT:
     factory = ext.build if ext is not None else ScopeGAT
+    location_dropout = {key: cfg[key] for key in ("graph_dropout", "head_dropout") if key in cfg}
     return factory(n_hist, n_day, edges, len(zones), pe, hidden=cfg.get("hidden", 64),
                    heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), ffn=cfg.get("ffn", 128),
                    mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1),
-                   checkpoint_scores=cfg.get("checkpoint_attention", True))
+                   checkpoint_scores=cfg.get("checkpoint_attention", True), **location_dropout)
 
 
 # ---- attention diagnostic ------------------------------------------------------------------------------

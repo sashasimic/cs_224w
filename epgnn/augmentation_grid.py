@@ -107,6 +107,7 @@ def run(study, output, smoke, epochs):
 <style>body{{margin:2rem auto;width:min(1100px,calc(100% - 36px));font:16px system-ui;background:#14191d;color:#edf2f3}}
 div{{overflow:auto}}table{{width:100%;border-collapse:collapse;border:0}}td,th{{padding:.55rem;border:0;border-bottom:1px solid #3a4853;white-space:nowrap;text-align:right}}td:first-child,th:first-child{{text-align:left}}p{{color:#bac6ce}}</style>
 <h1>Simulation ratio validation</h1>
+<p><strong>Scoring data: Validation.</strong> Price MAE pools observed real zone-hours; CORE spread MAE pools connected CORE border-hours with valid prices at both ends. Both use EUR/MWh. Seed 0 only. This grid selects an augmentation ratio and is separate from test evaluation.</p>
 <p>One seed and {epochs} epochs per trial. Scores in EUR/MWh on {summary["target_count"]:,} real zone-hours from {summary["validation_period"][0]} through {summary["validation_period"][1]}.</p>
 <p>Selected augmentation <strong>{selected["trial"]}</strong>. Lowest MAE overall <strong>{summary["best_overall"]}</strong>.</p>
 <div>{table}</div><p>Added windows retain every real day and increase the updates per epoch. Replacement keeps the original update budget.</p></html>"""

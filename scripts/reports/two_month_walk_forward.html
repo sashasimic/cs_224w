@@ -52,6 +52,7 @@ details table{margin-top:8px}a{color:var(--accent)}[hidden]{display:none!importa
 </div>
 <div id="dashboard" hidden>
   <div class="cards" id="cards"></div>
+  <p id="score-context" class="metric-note" style="border-left:2px solid #35434d;padding:.5rem .8rem;font-size:14px"></p>
   <section class="plot" aria-labelledby="plot-title">
     <div class="chart-head"><div><h2 id="plot-title"></h2><p id="plot-note"></p></div></div>
     <div class="legend" id="legend" aria-label="Visible chart series"></div>
@@ -62,6 +63,7 @@ details table{margin-top:8px}a{color:var(--accent)}[hidden]{display:none!importa
   <details class="contents">
     <summary>Paired comparisons and forecast method</summary>
     <div id="comparisons"></div>
+    <p id="comparison-context" style="font-size:14px"></p>
     <p>All price errors use the same zone-hours with a published auction price and an available ENTSO-E load benchmark prediction. MAE averages absolute errors across seeds. The hourly chart averages predictions across seeds. From October 2025, each hourly price averages four quarter-hour auction prices.</p>
     <p>The benchmark is a zone- and hour-specific ridge regression using earlier cleared prices, weekday, and ENTSO-E day-ahead load forecasts for the delivery day and one week earlier. It refits at each boundary using the prior 730 days. The archive contains historical load forecast vintages with unverified publication times. ENTSO-E publishes the cleared prices used as outcomes. <a href="https://eepublicdownloads.entsoe.eu/clean-documents/Transparency/MoP_Ref2_DDD_v3r4.pdf#page=54">ENTSO-E Transparency Platform definitions</a></p>
     <p>The GAT strategies share the initial checkpoint. Expanding history refits from scratch at the boundary. Recent adaptation continues the previous checkpoint and fine-tunes on the preceding two months.</p>
@@ -254,6 +256,8 @@ function zonesTable(days) {
   }
 }
 function comparisonTable() {
+  const allDates=data.blocks.flatMap(block=>block.dates),afterDates=data.blocks.slice(1).flatMap(block=>block.dates);
+  el("comparison-context").textContent="Scoring data: Test overall price Δ MAE in EUR/MWh, across all matched observed zone-hours and seeds "+data.seeds.join(", ")+". Benchmark comparisons use "+allDates[0]+" to "+allDates.at(-1)+"; GAT strategy comparisons exclude the first block and use "+afterDates[0]+" to "+afterDates.at(-1)+". These paired tables do not follow the block or zone selectors.";
   const target=el("comparisons");
   const table=node("table",undefined,target);
   node("caption","MAE differences on all zones (EUR/MWh)",table);
@@ -275,6 +279,7 @@ function render() {
   el("previous").disabled=block==="all"||Number(block)===0;
   el("next").disabled=block!=="all"&&Number(block)===data.blocks.length-1;
   const n=cards(days,zones);
+  el("score-context").textContent="Scoring data: Test · delivery dates "+days[0].date+" to "+days.at(-1).date+" (Europe/Brussels), selected zone scope "+el("zone").value+". Cards and daily curves report price MAE in EUR/MWh on "+number.format(n)+" matched zone-hours with an observed auction price and available benchmark. GAT absolute errors are averaged over seeds "+data.seeds.join(", ")+" and pooled over hours; the benchmark has one prediction per hour. Hourly price curves average predictions across seeds, so they are ensemble curves rather than the quantity used for the displayed mean-seed MAE. The zone table below uses every zone within the selected delivery period.";
   const day=days.find(item=>item.date===el("day").value)||days[0];
   el("plot-title").textContent=viewingPrices?"Hourly prices":"Daily price MAE";
   el("plot-note").textContent=viewingPrices

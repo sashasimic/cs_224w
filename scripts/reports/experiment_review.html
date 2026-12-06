@@ -9,15 +9,18 @@
 </head>
 <body data-page="__PAGE__">
 <a class="skip" href="#main">Skip to results</a>
-<header class="site-header"><a class="brand" href="index.html">European power prices</a><span>GAT experiment review · 3 December 2026</span></header>
+<header class="site-header"><a class="brand" href="index.html">European power prices</a><span>Experiments and daily forecasts</span>
+<div class="global-model-switch"><label for="global-model">Browse a model</label><select id="global-model" aria-label="Global model browser selection"></select><a id="model-browser-link" href="models.html">Architecture</a></div></header>
 <div class="layout">
 <nav aria-label="Experiments">__NAVIGATION__</nav>
 <main id="main">
+<aside id="global-model-context" class="global-model-context" aria-live="polite"></aside>
 __CONTENT__
 <footer>__FOOTER__</footer>
 </main>
 </div>
 <noscript><p class="notice">Enable JavaScript for interactive scores, or download the aggregate JSON linked above.</p></noscript>
+<script type="application/json" id="model-catalogue">__MODEL_CATALOGUE__</script>
 <script type="application/json" id="experiment-data">__DATA__</script>
 <script>__SCRIPT__</script>
 </body>

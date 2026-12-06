@@ -29,8 +29,8 @@ CORE_ZONES = ("AT", "BE", "CZ", "DE_LU", "FR", "HR", "HU", "NL", "PL", "RO", "SI
 TZ = "Europe/Brussels"
 
 
-def study_blocks(days):
-    first, last = splits()["test"]
+def study_blocks(days, split="test"):
+    first, last = splits()[split]
     starts = pd.date_range(first, last, freq="2MS")
     ends = starts + pd.DateOffset(months=2)
     blocks = {
@@ -43,7 +43,7 @@ def study_blocks(days):
     if any(len(block) == 0 for block in blocks.values()) or not np.array_equal(
         days[np.concatenate(list(blocks.values()))], expected
     ):
-        raise ValueError("Features must cover every delivery day in the configured test period")
+        raise ValueError(f"Features must cover every delivery day in the configured {split} period")
     return blocks
 
 
@@ -117,13 +117,13 @@ class Study:
     strategies = STRATEGIES
     initial_fit_epochs = None
 
-    def __init__(self, cfg, output, features_dir, smoke):
+    def __init__(self, cfg, output, features_dir, smoke, *, eval_split="test"):
         self.cfg, self.output, self.smoke = cfg, output, smoke
         self.zt, self.inputs, hist_cols, day_cols = gat_scope.load_inputs(
             cfg, features_dir, guard_price_lag24=True
         )
         self.dimensions = len(hist_cols), len(day_cols)
-        self.blocks = study_blocks(self.zt.days)
+        self.blocks = study_blocks(self.zt.days, eval_split)
         # Check the full calendar, including DST transitions, even in smoke mode.
         for days in self.blocks.values():
             forecast_keys(self.zt, days)

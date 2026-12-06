@@ -1,0 +1,175 @@
+{
+  "name": "family_20261205_xgb_neighbours",
+  "config": {
+    "model": "asof",
+    "base_model": "xgb",
+    "feature_set": "own_asof",
+    "neighbours": true,
+    "per_zone": true,
+    "fit_splits": [
+      "pretrain",
+      "train"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "params": {
+      "max_depth": 6,
+      "n_estimators": 600,
+      "learning_rate": 0.05,
+      "subsample": 0.8,
+      "colsample_bytree": 0.8,
+      "n_jobs": 4,
+      "random_state": 0
+    },
+    "name": "family_20261205_xgb_neighbours",
+    "seed": 0,
+    "device": "cpu"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 376680,
+        "mae": 20.384239196777344,
+        "rmse": 34.67397689819336,
+        "rel_mae": 0.6761777625761539,
+        "spread_mae": 16.920772552490234,
+        "spread_f1": 0.6814174481952288
+      },
+      "pre_2025-10": {
+        "n_hours": 376680,
+        "mae": 20.384239196777344,
+        "rmse": 34.67397689819336,
+        "rel_mae": 0.6761777625761539,
+        "spread_mae": 16.920772552490234,
+        "spread_f1": 0.6814174481952288
+      },
+      "summer": {
+        "n_hours": 94944,
+        "mae": 18.127939224243164,
+        "rmse": 31.760751724243164,
+        "rel_mae": 0.7495797925651676,
+        "spread_mae": 17.02462387084961,
+        "spread_f1": 0.7039103362391034
+      },
+      "core_zones": {
+        "n_hours": 105120,
+        "mae": 23.3283634185791,
+        "rmse": 37.85892105102539,
+        "rel_mae": 0.6880885580373794,
+        "spread_mae": 16.811410903930664,
+        "spread_f1": 0.6205660211008904
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 565320,
+        "mae": 20.95387840270996,
+        "rmse": 32.56492233276367,
+        "rel_mae": 0.7223299440092178,
+        "spread_mae": 17.239973068237305,
+        "spread_f1": 0.6907252432604076
+      },
+      "pre_2025-10": {
+        "n_hours": 188856,
+        "mae": 17.492830276489258,
+        "rmse": 27.337759017944336,
+        "rel_mae": 0.7391245796564268,
+        "spread_mae": 14.639358520507812,
+        "spread_f1": 0.6876745508020069
+      },
+      "post_2025-10": {
+        "n_hours": 376464,
+        "mae": 22.69013786315918,
+        "rmse": 34.89345932006836,
+        "rel_mae": 0.7160375534033667,
+        "spread_mae": 18.54446029663086,
+        "spread_f1": 0.6921224840476652
+      },
+      "summer": {
+        "n_hours": 189720,
+        "mae": 19.180625915527344,
+        "rmse": 29.8453311920166,
+        "rel_mae": 0.7469518187178349,
+        "spread_mae": 16.29884910583496,
+        "spread_f1": 0.6895656769663452
+      },
+      "core_zones": {
+        "n_hours": 157824,
+        "mae": 22.509685516357422,
+        "rmse": 34.46521759033203,
+        "rel_mae": 0.73522672831788,
+        "spread_mae": 15.171921730041504,
+        "spread_f1": 0.6001845618647387
+      }
+    }
+  },
+  "info": {
+    "trees_used": {
+      "AT": 318,
+      "BE": 383,
+      "BG": 263,
+      "CH": 423,
+      "CZ": 300,
+      "DE_LU": 337,
+      "DK_1": 544,
+      "DK_2": 173,
+      "EE": 289,
+      "ES": 249,
+      "FI": 218,
+      "FR": 216,
+      "GB": 600,
+      "GR": 276,
+      "HR": 424,
+      "HU": 267,
+      "IE_SEM": 120,
+      "IT_CALA": 204,
+      "IT_CNOR": 323,
+      "IT_CSUD": 243,
+      "IT_NORD": 278,
+      "IT_SARD": 239,
+      "IT_SICI": 195,
+      "IT_SUD": 373,
+      "LT": 369,
+      "LV": 308,
+      "ME": 145,
+      "MK": 136,
+      "NL": 288,
+      "NO_1": 78,
+      "NO_2": 507,
+      "NO_3": 376,
+      "NO_4": 126,
+      "NO_5": 282,
+      "PL": 265,
+      "PT": 188,
+      "RO": 298,
+      "RS": 277,
+      "SE_1": 135,
+      "SE_2": 131,
+      "SE_3": 398,
+      "SE_4": 420,
+      "SI": 388,
+      "SK": 262
+    },
+    "base_model": "xgb",
+    "inputs": "features/v1 _asof weather; graphs.active_pairs edges"
+  },
+  "datasets": {
+    "zone_nodes_hourly": "v1.0",
+    "zone_edges_hourly": "v1.0"
+  },
+  "git": "2b7099c",
+  "ran_at": "2026-12-04T23:40:43+00:00",
+  "local_training": {
+    "suite": "runs/model_families/20261205",
+    "job": "xgb_neighbours",
+    "provenance": "runs/model_families/20261205/xgb_neighbours/provenance.json",
+    "architecture": null,
+    "protocol": "Static fits, seed 0, all available pretrain+train rows (2016-01-01 through 2024-03-31). Validation selects stopping; test only scores. No synthetic augmentation or rolling adaptation.",
+    "fit_period": [
+      "2016-01-01",
+      "2024-03-31"
+    ]
+  }
+}

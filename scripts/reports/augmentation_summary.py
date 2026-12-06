@@ -36,15 +36,18 @@ th{font-size:13px;color:var(--muted);font-weight:600}td.best{color:var(--accent)
 <thead><tr><th>Training data</th><th>Fixed fit</th><th>Two-month updates</th></tr></thead>
 <tbody id="matrix"></tbody>
 </table>
+<p id="matrix-context" style="font-size:14px"></p>
 </section>
 <section aria-labelledby="paired-title">
 <h2 id="paired-title">Paired differences after the first update</h2>
 <p>MAE in EUR/MWh. Negative differences favor the first case. Intervals use seven-day blocks of real delivery days.</p>
 <table><thead><tr><th>Comparison</th><th>Δ MAE</th><th>95% interval</th></tr></thead><tbody id="differences"></tbody></table>
+<p id="paired-context" style="font-size:14px"></p>
 <p>The interaction measures how much the effect of augmentation changes when two-month updates are enabled.</p>
 </section>
 </main>
 <script id="data" type="application/json">__DATA__</script>
+<script>__METRIC_CONTEXT__</script>
 <script>
 "use strict";
 const data=JSON.parse(document.getElementById("data").textContent);
@@ -66,6 +69,7 @@ function row(container, values, best) {
 function refresh() {
  const metric=el("metric").value, block=el("block").value;
  const scores=block?data.blocks[block]:data.summary.pooled;
+ el("matrix-context").textContent="Scoring data: "+(data.cohort?MetricContext.describe({price_only:data.cohort},"price_only",{metric,seeds:data.summary.seeds,block:block||"all"}):"Test price/CORE price/border-spread errors in EUR/MWh on the selected delivery block. Individual seed errors are pooled over observed hours, then averaged over the listed seeds.");
  const best=Math.min(...Object.values(scores).map(s=>s[metric]).filter(Number.isFinite));
  const matrix=el("matrix");
  matrix.replaceChildren();
@@ -84,6 +88,11 @@ for(const [name,value] of Object.entries(data.summary.comparisons_after_first_up
  const [a,b]=name.split("_minus_");
  row(el("differences"),[label[a]+" minus "+label[b],value.delta,value.ci95.map(format).join(" to ")]);
 }
+if(data.cohort) {
+ const blocks=Object.values(data.cohort.blocks).slice(1),sample={...data.cohort,period:[blocks[0].period[0],blocks.at(-1).period[1]],metrics:{...data.cohort.metrics}};
+ for(const metric of Object.keys(sample.metrics))sample.metrics[metric]={...sample.metrics[metric],count:blocks.reduce((sum,b)=>sum+b.metrics[metric].count,0)};
+ el("paired-context").textContent="Scoring data: "+MetricContext.describe({after_update:sample},"after_update",{seeds:data.summary.seeds})+" These paired comparisons always use all post-update blocks, independent of the selectors above.";
+} else el("paired-context").textContent="Scoring data: Test subset after the first two-month block. Overall price Δ MAE, EUR/MWh; mean individual seed errors. This table does not follow the selectors above.";
 const interaction=data.summary.interaction_after_first_update;
 row(el("differences"),["Augmentation × two-month updates",interaction.delta,interaction.ci95.map(format).join(" to ")]);
 el("metric").onchange=el("block").onchange=refresh;
@@ -93,7 +102,7 @@ refresh();
 """
 
 
-def build(run):
+def build(run, output=None, cohort=None):
     summary = json.loads((run / "summary.json").read_text())
     blocks = {}
     with (run / "per_block.csv").open(newline="") as file:
@@ -101,11 +110,11 @@ def build(run):
             scores = {name: float(row[name]) if row[name] else None
                       for name in ("mae", "core_mae", "core_spread_mae")}
             blocks.setdefault(row["block"], {})[row["case"]] = scores
-    payload = json.dumps({"summary": summary, "blocks": blocks, "mode": run.name},
+    payload = json.dumps({"summary": summary, "blocks": blocks, "mode": run.name, "cohort": cohort},
                          separators=(",", ":"), allow_nan=False)
-    report = run / "report.html"
+    report = output or run / "report.html"
     temporary = report.with_suffix(".partial")
-    temporary.write_text(PAGE.replace("__DATA__", payload))
+    temporary.write_text(PAGE.replace("__DATA__", payload).replace("__METRIC_CONTEXT__", (Path(__file__).parent / "metric_context.js").read_text()))
     temporary.replace(report)
     print(report)
 

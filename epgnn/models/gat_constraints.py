@@ -17,7 +17,11 @@ Each Core zone z attends over the constraints it is exposed to, |p_cz| >= ptdf_m
   m_z   = sum_c softmax(score) (Wv k_c + v_p p_cz)                  the signed PTDF enters the message
   u_z  += Drop(Linear(m_z)) * g,  g = 1 if z has any exposed constraint, else 0
 before the zone GAT blocks, so constraint information then spreads over the interconnectors. Non-Core
-zones, the pretrain period (before 2022-06-09) and days without a published domain get no message.
+zones, the pretrain period (before 2022-06-09) and days without a published domain get no direct message.
+
+With message_path: two_hop, the constraint embedding also receives a signed PTDF-weighted aggregate
+of its exposed zones' states at the forecast hour. The outgoing constraint message is scaled by a
+learned zone-hour gate initialized near zero.
 
 Data path. epgnn.train passes only (hist, xday) to the model, so the constraint store (fp16, about 280 MB)
 lives in the model as non-persistent buffers and every slot carries its store row in xday channel 0
@@ -37,7 +41,8 @@ from epgnn.models import gat_scope as G
 from epgnn.pipeline import constraints as K
 from epgnn.pipeline.tensors import FEATURES_DIR
 
-DEFAULTS = {"ptdf_min": K.EXPOSURE_PTDF, "c_hidden": 16, "c_heads": 4, "lag_hours": 24}
+DEFAULTS = {"ptdf_min": K.EXPOSURE_PTDF, "c_hidden": 16, "c_heads": 4, "lag_hours": 24,
+            "message_path": "one_way"}
 C_FEATURES = ["ram_fmax", "ram_grid_fmax", "amr_fmax", "min_ram_factor", "frm_fmax", "f0core_fmax",
               "fltn_fmax", "log_fmax"]
 
@@ -50,6 +55,8 @@ def constraint_config(cfg: dict) -> dict:
         assert not unknown, f"unknown constraints keys {sorted(unknown)}"
         c.update(spec)
     assert c["lag_hours"] >= 24, "the domain of day D itself is not known at the cutoff"
+    if c["message_path"] not in ("one_way", "two_hop"):
+        raise ValueError(f"Unknown constraint message path: {c['message_path']}")
     return c
 
 
@@ -89,7 +96,8 @@ def build_store(hourly: pd.DataFrame, hours_ns: np.ndarray, lag_hours: int):
 
 class ConstraintGAT(G.ScopeGAT):
     def __init__(self, n_hist: int, n_day: int, edges: np.ndarray, n_zones: int, pe: np.ndarray | None,
-                 store: dict, core_idx: np.ndarray, ptdf_min: float, c_hidden: int, c_heads: int, **kw) -> None:
+                 store: dict, core_idx: np.ndarray, ptdf_min: float, c_hidden: int, c_heads: int,
+                 *, message_path: str = "one_way", **kw) -> None:
         super().__init__(n_hist, n_day - 1, edges, n_zones, pe, **kw)         # channel 0 is the store row
         hidden = self.inp.out_features
         dropout = kw.get("dropout", 0.1)
@@ -112,6 +120,12 @@ class ConstraintGAT(G.ScopeGAT):
         self.vp = nn.Parameter(torch.zeros(c_heads * c_hidden))               # signed-PTDF part of the message
         self.out = nn.Linear(c_heads * c_hidden, hidden)
         self.drop = nn.Dropout(dropout)
+        self.two_hop = message_path == "two_hop"
+        if self.two_hop:
+            self.zone_to_constraint = nn.Linear(hidden, c_hidden, bias=False)
+            self.message_gate = nn.Linear(hidden, 1)
+            nn.init.zeros_(self.message_gate.weight)
+            nn.init.constant_(self.message_gate.bias, -3.0)
         self._row = None
         self.last_attention = None
 
@@ -130,6 +144,13 @@ class ConstraintGAT(G.ScopeGAT):
         p = self.cp[row].float()[..., self.core_col]                       # (B, H, C, Zc)
         ok = self.cv[row][..., None] & (p.abs() >= self.ptdf_min)           # (B, H, C, Zc)
         k = self.c_enc(x)                                                   # (B, H, C, ch)
+        if self.two_hop:
+            # Normalize by absolute exposure without cancelling the signs of the PTDFs.
+            weights = p.masked_fill(~ok, 0.0)
+            weights = weights / weights.abs().sum(dim=-1, keepdim=True).clamp_min(1e-6)
+            zone_values = self.zone_to_constraint(u)
+            context = torch.einsum("bhcz,bzhd->bhcd", weights, zone_values)
+            k = k + context.tanh()
         nh, ch = self.heads, self.ch
         q = self.wq(u).permute(0, 2, 1, 3).reshape(b, hs, 1, zc, nh, ch)    # (B, H, 1, Zc, nh, ch)
         kk = self.wk(k).view(b, hs, -1, 1, nh, ch)                           # (B, H, C, 1, nh, ch)
@@ -138,15 +159,18 @@ class ConstraintGAT(G.ScopeGAT):
             s = checkpoint(self._scores, q, kk, pa, use_reentrant=False)    # recomputed, not stored
         else:
             s = self._scores(q, kk, pa)                                     # (B, H, C, Zc, nh)
-        s = s.masked_fill(~ok[..., None], float("-inf"))
+        s = s.masked_fill(~ok[..., None], torch.finfo(s.dtype).min)
         gate = ok.any(2)                                                    # (B, H, Zc)
-        alpha = torch.nan_to_num(s.softmax(dim=2), nan=0.0)                 # all-masked columns -> 0
+        alpha = s.softmax(dim=2).masked_fill(~ok[..., None], 0.0)
         # message sum_c alpha (Wv k_c + vp p_cz), without forming it per (c, z)
         m = torch.einsum("bhczn,bhcnd->bhznd", alpha, self.wv(k).view(b, hs, -1, nh, ch))
         m = m + torch.einsum("bhczn,bhcz->bhzn", alpha, p)[..., None] * self.vp.view(nh, ch)
         m = m.reshape(b, hs, zc, nh * ch)                                   # (B, H, Zc, nh*ch)
         m = self.drop(self.out(m)) * gate[..., None]
-        return m.permute(0, 2, 1, 3), alpha, gate
+        m = m.permute(0, 2, 1, 3)
+        if self.two_hop:
+            m = m * self.message_gate(u).sigmoid()
+        return m, alpha, gate
 
     def _scores(self, q: torch.Tensor, kk: torch.Tensor, pa: torch.Tensor) -> torch.Tensor:
         b, hs, c, zc, _ = pa.shape
@@ -196,7 +220,7 @@ class Extension:
 
     def build(self, n_hist, n_day, edges, n_zones, pe, **kw):
         return ConstraintGAT(n_hist, n_day, edges, n_zones, pe, self.store, self.core_idx, self.c["ptdf_min"],
-                             self.c["c_hidden"], self.c["c_heads"], **kw)
+                             self.c["c_hidden"], self.c["c_heads"], message_path=self.c["message_path"], **kw)
 
     def info(self) -> dict:
         return {"constraints": {**self.c, **self.stats}}

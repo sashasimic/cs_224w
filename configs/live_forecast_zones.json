@@ -1,0 +1,272 @@
+[
+  {
+    "zone": "AT",
+    "eic": "10YAT-APG------L",
+    "latitude": 48.21,
+    "longitude": 16.37
+  },
+  {
+    "zone": "BA",
+    "eic": "10YBA-JPCC-----D",
+    "latitude": 43.86,
+    "longitude": 18.41
+  },
+  {
+    "zone": "BE",
+    "eic": "10YBE----------2",
+    "latitude": 50.85,
+    "longitude": 4.35
+  },
+  {
+    "zone": "BG",
+    "eic": "10YCA-BULGARIA-R",
+    "latitude": 42.7,
+    "longitude": 23.32
+  },
+  {
+    "zone": "CH",
+    "eic": "10YCH-SWISSGRIDZ",
+    "latitude": 47.38,
+    "longitude": 8.54
+  },
+  {
+    "zone": "CZ",
+    "eic": "10YCZ-CEPS-----N",
+    "latitude": 50.08,
+    "longitude": 14.44
+  },
+  {
+    "zone": "DE_LU",
+    "eic": "10Y1001A1001A82H",
+    "latitude": 51.16,
+    "longitude": 10.45
+  },
+  {
+    "zone": "DK_1",
+    "eic": "10YDK-1--------W",
+    "latitude": 56.16,
+    "longitude": 10.2
+  },
+  {
+    "zone": "DK_2",
+    "eic": "10YDK-2--------M",
+    "latitude": 55.68,
+    "longitude": 12.57
+  },
+  {
+    "zone": "EE",
+    "eic": "10Y1001A1001A39I",
+    "latitude": 59.44,
+    "longitude": 24.75
+  },
+  {
+    "zone": "ES",
+    "eic": "10YES-REE------0",
+    "latitude": 40.42,
+    "longitude": -3.7
+  },
+  {
+    "zone": "FI",
+    "eic": "10YFI-1--------U",
+    "latitude": 60.17,
+    "longitude": 24.94
+  },
+  {
+    "zone": "FR",
+    "eic": "10YFR-RTE------C",
+    "latitude": 48.86,
+    "longitude": 2.35
+  },
+  {
+    "zone": "GB",
+    "eic": "10YGB----------A",
+    "latitude": 51.51,
+    "longitude": -0.13
+  },
+  {
+    "zone": "GR",
+    "eic": "10YGR-HTSO-----Y",
+    "latitude": 37.98,
+    "longitude": 23.73
+  },
+  {
+    "zone": "HR",
+    "eic": "10YHR-HEP------M",
+    "latitude": 45.81,
+    "longitude": 15.98
+  },
+  {
+    "zone": "HU",
+    "eic": "10YHU-MAVIR----U",
+    "latitude": 47.5,
+    "longitude": 19.04
+  },
+  {
+    "zone": "IE_SEM",
+    "eic": "10Y1001A1001A59C",
+    "latitude": 53.35,
+    "longitude": -6.26
+  },
+  {
+    "zone": "IT_CALA",
+    "eic": "10Y1001C--00096J",
+    "latitude": 38.91,
+    "longitude": 16.59
+  },
+  {
+    "zone": "IT_CNOR",
+    "eic": "10Y1001A1001A70O",
+    "latitude": 43.77,
+    "longitude": 11.25
+  },
+  {
+    "zone": "IT_CSUD",
+    "eic": "10Y1001A1001A71M",
+    "latitude": 41.9,
+    "longitude": 12.5
+  },
+  {
+    "zone": "IT_NORD",
+    "eic": "10Y1001A1001A73I",
+    "latitude": 45.46,
+    "longitude": 9.19
+  },
+  {
+    "zone": "IT_SARD",
+    "eic": "10Y1001A1001A74G",
+    "latitude": 39.22,
+    "longitude": 9.12
+  },
+  {
+    "zone": "IT_SICI",
+    "eic": "10Y1001A1001A75E",
+    "latitude": 37.51,
+    "longitude": 15.08
+  },
+  {
+    "zone": "IT_SUD",
+    "eic": "10Y1001A1001A788",
+    "latitude": 40.85,
+    "longitude": 14.27
+  },
+  {
+    "zone": "LT",
+    "eic": "10YLT-1001A0008Q",
+    "latitude": 54.69,
+    "longitude": 25.28
+  },
+  {
+    "zone": "LV",
+    "eic": "10YLV-1001A00074",
+    "latitude": 56.95,
+    "longitude": 24.11
+  },
+  {
+    "zone": "ME",
+    "eic": "10YCS-CG-TSO---S",
+    "latitude": 42.43,
+    "longitude": 19.26
+  },
+  {
+    "zone": "MK",
+    "eic": "10YMK-MEPSO----8",
+    "latitude": 42.0,
+    "longitude": 21.43
+  },
+  {
+    "zone": "NL",
+    "eic": "10YNL----------L",
+    "latitude": 52.09,
+    "longitude": 5.12
+  },
+  {
+    "zone": "NO_1",
+    "eic": "10YNO-1--------2",
+    "latitude": 59.91,
+    "longitude": 10.75
+  },
+  {
+    "zone": "NO_2",
+    "eic": "10YNO-2--------T",
+    "latitude": 58.15,
+    "longitude": 8.0
+  },
+  {
+    "zone": "NO_3",
+    "eic": "10YNO-3--------J",
+    "latitude": 63.43,
+    "longitude": 10.4
+  },
+  {
+    "zone": "NO_4",
+    "eic": "10YNO-4--------9",
+    "latitude": 69.65,
+    "longitude": 18.96
+  },
+  {
+    "zone": "NO_5",
+    "eic": "10Y1001A1001A48H",
+    "latitude": 60.39,
+    "longitude": 5.32
+  },
+  {
+    "zone": "PL",
+    "eic": "10YPL-AREA-----S",
+    "latitude": 52.23,
+    "longitude": 21.01
+  },
+  {
+    "zone": "PT",
+    "eic": "10YPT-REN------W",
+    "latitude": 38.72,
+    "longitude": -9.14
+  },
+  {
+    "zone": "RO",
+    "eic": "10YRO-TEL------P",
+    "latitude": 44.43,
+    "longitude": 26.1
+  },
+  {
+    "zone": "RS",
+    "eic": "10YCS-SERBIATSOV",
+    "latitude": 44.82,
+    "longitude": 20.46
+  },
+  {
+    "zone": "SE_1",
+    "eic": "10Y1001A1001A44P",
+    "latitude": 65.58,
+    "longitude": 22.15
+  },
+  {
+    "zone": "SE_2",
+    "eic": "10Y1001A1001A45N",
+    "latitude": 63.83,
+    "longitude": 20.26
+  },
+  {
+    "zone": "SE_3",
+    "eic": "10Y1001A1001A46L",
+    "latitude": 59.33,
+    "longitude": 18.07
+  },
+  {
+    "zone": "SE_4",
+    "eic": "10Y1001A1001A47J",
+    "latitude": 55.61,
+    "longitude": 13.0
+  },
+  {
+    "zone": "SI",
+    "eic": "10YSI-ELES-----O",
+    "latitude": 46.06,
+    "longitude": 14.51
+  },
+  {
+    "zone": "SK",
+    "eic": "10YSK-SEPS-----K",
+    "latitude": 48.15,
+    "longitude": 17.11
+  }
+]

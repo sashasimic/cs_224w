@@ -29,16 +29,27 @@
   </dl>
 </section>
 <section>
+  <h2>What each metric means</h2>
+  <dl>
+    <dt>Price MAE · EUR/MWh</dt><dd>Mean of |predicted price − auction price| over the stated observed zone-hours. CORE price MAE restricts this to the 12 CORE zones.</dd>
+    <dt>CORE border-spread MAE · EUR/MWh</dt><dd>Mean absolute error of the price difference between the two ends of a connected CORE border. Its samples are border-hours with valid prices on both ends, rather than individual zone-hours.</dd>
+    <dt>RMSE · units of the target</dt><dd>Square root of mean squared error. Price RMSE uses EUR/MWh; temperature RMSE uses °C. These metrics have different targets and scales.</dd>
+    <dt>Weather capacity-factor MAE · dimensionless</dt><dd>Absolute error of a wind or solar capacity factor on the 0–1 scale, compared with the prepared historical weather reference. This measures weather-input approximation, rather than price forecasting.</dd>
+    <dt>Training / validation loss · transformed space</dt><dd>Composite L1 error of asinh(price/50) weekly residuals plus a border residual-spread term weighted by 0.5. Loss is not price MAE, RMSE or an amount in EUR/MWh. Epoch selection uses validation dates 2024-04-01 to 2025-03-31, after training on 2016-01-01 to 2024-03-31.</dd>
+  </dl>
+</section>
+<section>
   <h2>How to compare results</h2>
   <div id="cohorts">
   </div>
-  <p>MAE is pooled over valid observed zone-hours and averaged across seeds. A country with several zones contributes more zone-hours. Seed averages describe individual trained models. They are different from averaging forecasts into an ensemble.</p>
+  <p>Historical review tables use test-period delivery dates 2025-04-01 to 2026-09-30, or the explicitly labelled post-update subset starting 2025-06-01. The simulation selection grid uses validation dates 2024-04-01 to 2025-03-31. The live weather check uses a test-period subset, 2026-08-01 to 2026-09-30, with one seed and a fixed checkpoint; it is not a validation score. Live daily outcomes are a separate prospective or preview cohort for the selected zone and delivery day.</p>
+  <p>MAE is pooled over valid observed zone-hours and averaged across the stated seeds. A country with several zones contributes more zone-hours. Seed averages describe individual trained models. They are different from averaging forecasts into an ensemble.</p>
   <p>Paired intervals use seven-day blocks across all zones, 2,000 draws and mean seed errors. CORE spread MAE pools connected CORE border-hours with valid prices on both ends.</p>
   <p class="notice">The test period was inspected repeatedly during these follow-ups. Treat the recipe ranking as exploratory. Intervals are unadjusted for selection across multiple experiments and condition on the fitted models.</p>
 </section>
 <section>
   <h2>Rebuild this website</h2>
-  <p>The tracked aggregate snapshot is enough. Python’s standard library builds eight self-contained pages that also work when opened from disk.</p>
+  <p>The tracked aggregate snapshot is enough. Python’s standard library builds eight self-contained experiment pages and a live forecast tab that fetches its current JSON snapshot over HTTP.</p>
   <pre>python scripts/reports/results_web.py --output runs/web-results
 python scripts/reports/serve_reports.py --directory runs/web-results</pre>
   <p>With local run outputs available, refresh the snapshot first.</p>

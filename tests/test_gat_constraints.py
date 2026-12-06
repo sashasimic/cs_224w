@@ -47,13 +47,14 @@ class TestStore(unittest.TestCase):
             GC.constraint_config({"constraints": {"lag_hours": 0}})
 
 
-def model_and_inputs(graph_edges: np.ndarray, zones: list[str], seed: int = 0):
+def model_and_inputs(graph_edges: np.ndarray, zones: list[str], seed: int = 0, **constraint_options):
     torch.manual_seed(seed)
     h = fake_hourly([0], 6, seed)
     x, p, valid, _ = GC.build_store(h, np.array([0]), 24)
     core = np.array([K.CORE_ZONES.index(z) if z in K.CORE_ZONES else -1 for z in zones])
     m = GC.ConstraintGAT(2, 4, graph_edges, len(zones), None, {"x": x, "p": p, "valid": valid}, core,
-                         0.05, 8, 2, hidden=16, heads=2, layers=1, ffn=16, mlp_hidden=16, dropout=0.0)
+                         0.05, 8, 2, hidden=16, heads=2, layers=1, ffn=16, mlp_hidden=16, dropout=0.0,
+                         **constraint_options)
     b, hs, w = 2, 3, 5
     hist = torch.randn(b, len(zones), w, 2)
     xday = torch.randn(b, len(zones), hs, 4)
@@ -100,6 +101,39 @@ class TestConstraintGAT(unittest.TestCase):
     def test_store_not_in_state_dict(self):
         m, _, _ = model_and_inputs(self.self_loops, self.zones)
         self.assertFalse(any(k in m.state_dict() for k in ("cx", "cp", "cv")))
+
+    def test_two_hop_carries_another_zones_state_through_a_shared_constraint(self):
+        for path in ("one_way", "two_hop"):
+            with self.subTest(path=path):
+                m, hist, xday = model_and_inputs(self.self_loops, self.zones, message_path=path)
+                m.cp[1].zero_()
+                m.cp[1, 0, m.core_col] = torch.tensor([0.3, -0.25], dtype=m.cp.dtype)
+                new_hist = hist.clone()
+                new_hist[:, 0] += 2
+                before = self.run_with(m, hist, xday, 1)
+                after = self.run_with(m, new_hist, xday, 1)
+                if path == "two_hop":
+                    self.assertGreater(float((after[:, 1] - before[:, 1]).abs().max()), 1e-6)
+                    self.assertTrue(0.04 < float(m.message_gate.bias.detach().sigmoid().item()) < 0.05)
+                else:
+                    torch.testing.assert_close(before[:, 1], after[:, 1], atol=0, rtol=0)
+                torch.testing.assert_close(before[:, 2:], after[:, 2:], atol=0, rtol=0)
+
+                # Remove the sender's exposure. Even the two-hop model can no longer relay it.
+                m.cp[1, 0, m.core_col[0]] = 0.01
+                before = self.run_with(m, hist, xday, 1)
+                after = self.run_with(m, new_hist, xday, 1)
+                torch.testing.assert_close(before[:, 1], after[:, 1], atol=0, rtol=0)
+
+    def test_two_hop_backpropagates_with_unexposed_zones_and_missing_hours(self):
+        m, hist, xday = model_and_inputs(self.self_loops, self.zones, message_path="two_hop")
+        m.cp[1, :, m.core_col[-1]] = 0
+        xday[..., 0] = 1
+        xday[:, :, 0, 0] = 0
+        m(hist, xday).sum().backward()
+        for parameter in (m.zone_to_constraint.weight, m.message_gate.weight, m.c_enc[0].weight):
+            self.assertTrue(torch.isfinite(parameter.grad).all())
+            self.assertGreater(float(parameter.grad.abs().sum()), 0)
 
 
 if __name__ == "__main__":

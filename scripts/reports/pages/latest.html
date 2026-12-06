@@ -1,0 +1,42 @@
+<h1>Latest price forecasts</h1>
+<p class="lead">A daily GAT forecast from fresh ENTSO-E data and Open-Meteo weather. Choose a bidding zone to follow the next auction and compare it with the same hour last week.</p>
+<p id="live-status" class="notice" role="status" aria-live="polite">Loading the latest service update…</p>
+<div class="controls">
+  <label>Delivery day <select id="live-day" disabled><option>Waiting for data</option></select></label>
+  <label>Bidding zone <select id="live-zone" disabled><option>Waiting for data</option></select></label>
+  <button type="button" id="live-refresh">Refresh</button>
+</div>
+<p id="live-timing" class="meta"></p>
+<div class="live-stats" id="live-stats"></div>
+<figure class="panel">
+  <div class="legend live-legend"><span class="gat">━ GAT prediction</span><span class="weekly">┄ Same hour last week</span><span class="actual">━ ENTSO-E auction price</span><span class="city" id="live-city-legend" hidden>┄ Earlier city-point preview</span></div>
+  <canvas id="live-chart" height="330" tabindex="0" role="img" aria-label="Hourly price forecast. Use left and right arrow keys to inspect hours; the full values appear in the table below."></canvas>
+  <p id="live-inspect" class="meta" aria-live="polite">Hover over the chart or use the arrow keys to inspect an hour.</p>
+  <figcaption>Hourly EUR/MWh. Times use Europe/Brussels; the table includes UTC and the local offset, including on clock-change days. ENTSO-E auction prices are outcomes, not a competing price forecast.</figcaption>
+</figure>
+<section>
+  <h2>What went into this forecast?</h2>
+  <p id="live-coverage"></p>
+  <p id="live-weather" class="notice"></p>
+  <div id="live-geography" hidden>
+    <h3>Weather across this bidding zone</h3>
+    <figure class="panel"><svg id="live-weather-map" viewBox="0 0 640 300" role="img" aria-label="Bidding-zone outline and weather sample locations"></svg><figcaption id="live-weather-map-caption"></figcaption></figure>
+    <details><summary>Locations and weights</summary><div class="table-wrap"><table><thead><tr><th>Sample</th><th>Lat / lon</th><th>Population</th><th>Land area</th></tr></thead><tbody id="live-weather-points"></tbody></table></div></details>
+  </div>
+  <div id="live-weather-validation" hidden>
+    <h3>Weather check on a test-period subset</h3><p id="live-weather-validation-note" class="meta"></p>
+    <div class="table-wrap"><table><thead><tr><th>Weather inputs</th><th>Price MAE<br>EUR/MWh</th><th>Temperature RMSE<br>°C</th><th>Wind CF MAE</th><th>Solar CF MAE</th></tr></thead><tbody id="live-weather-validation-rows"></tbody></table></div>
+    <p id="live-weather-score-context" class="metric-note"></p>
+  </div>
+  <details><summary>Model and update schedule</summary><p id="live-model"></p><p id="live-schedule"></p>
+    <div class="flow"><div><strong>Collect</strong><p>Recent auction prices, day-ahead load forecasts, physical flows and weather sampled across bidding-zone polygons.</p></div><div><strong>Freeze at cutoff</strong><p>Use the saved GAT weights and training scalers. Keep each completed morning prediction.</p></div><div><strong>Check the auction</strong><p>Attach published prices separately. Only frozen forecasts count towards prospective scores.</p></div></div>
+    <p>Missing numeric features use the saved training mean. A market needs at least 90% coverage of recent and weekly auction prices before a GAT curve is shown. Bosnia and Great Britain remain context nodes because this checkpoint had no price targets for them.</p>
+    <p>Sources: <a href="https://transparency.entsoe.eu/">ENTSO-E Transparency Platform</a> and <a href="https://open-meteo.com/en/docs">Open-Meteo</a>. Weather calibration uses <a href="https://open-meteo.com/en/docs/historical-forecast-api">historical forecasts</a>.</p>
+  </details>
+</section>
+<section>
+  <h2>Hour by hour</h2>
+  <p id="live-scores" class="meta"></p>
+  <p id="live-score-context" class="metric-note"></p>
+  <div class="table-wrap"><table><thead><tr><th>Brussels time</th><th>UTC</th><th>GAT</th><th>Last week</th><th>Auction</th><th id="live-city-column" hidden>City preview</th></tr></thead><tbody id="live-hours"></tbody></table></div>
+</section>

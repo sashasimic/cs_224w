@@ -7,10 +7,12 @@ import argparse
 import csv
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
 
 class Archive:
@@ -32,6 +34,53 @@ class Archive:
             "summary": self.read(f"{folder}/summary.json"),
             "blocks": self.read(f"{folder}/per_block.csv"),
         }
+
+
+def scoring_cohorts(runs, cohorts):
+    """Export each denominator once; website rendering remains standard-library-only."""
+    import pandas as pd
+    from epgnn.pipeline import graphs
+    from epgnn.walk_forward import CORE_ZONES
+
+    def read_frames(root):
+        frames = []
+        for path in sorted(root.glob('*/predictions.parquet')):
+            frame = pd.read_parquet(path, columns=['zone', 'ts_utc', 'delivery_date', 'target_valid'])
+            frame['block'] = path.parent.name
+            frames.append(frame)
+        return pd.concat(frames, ignore_index=True)
+
+    full = read_frames(runs/'skl_two_month_walk_forward_gpu/full/seed_0/recent')
+    price = read_frames(runs/'augmentation_selected_gpu/full/seed_0/real_fixed')
+    validation = pd.read_parquet(runs/'augmentation_grid_gpu/validation/add_20/predictions.parquet',
+        columns=['zone', 'ts_utc', 'delivery_date', 'target_valid'])
+    cohorts['validation_price_only'] = {'period': ['2024-04-01', '2025-03-31'],
+        'zone_hours': 359160, 'graph_zones': 41, 'description': 'Short price-only augmentation selection grid'}
+    frames = {'full': full, 'price_only': price, 'after_update': full[full.delivery_date >= '2025-06-01'],
+              'validation_price_only': validation}
+    for key, frame in frames.items():
+        zones = sorted(frame.zone.unique())
+        core = [z for z in zones if z in CORE_ZONES]
+        pairs = graphs.spread_pairs(zones)
+        core_pairs = [(zones[a], zones[b]) for a, b in pairs.T if zones[a] in core and zones[b] in core]
+
+        def describe(rows):
+            valid = rows[rows.target_valid]
+            mask = rows.pivot(index='ts_utc', columns='zone', values='target_valid').fillna(False)
+            borders = sum(int((mask[a] & mask[b]).sum()) for a, b in core_pairs)
+            return {'period': [str(rows.delivery_date.min()), str(rows.delivery_date.max())],
+                'observed_zones': int(valid.zone.nunique()),
+                'metrics': {
+                    'mae': {'count': len(valid), 'sample_unit': 'observed zone-hours'},
+                    'core_mae': {'count': int(valid.zone.isin(core).sum()), 'sample_unit': 'observed CORE zone-hours'},
+                    'core_spread_mae': {'count': borders, 'sample_unit': 'CORE border-hours', 'border_pairs': len(core_pairs)}}}
+
+        detail = describe(frame)
+        if detail['metrics']['mae']['count'] != cohorts[key]['zone_hours']:
+            raise ValueError(f'Score context does not match the {key} cohort')
+        cohorts[key].update(detail, split='validation' if key.startswith('validation') else 'test',
+                            core_zones=core, aggregation='Pool absolute errors over valid hours, then average the individual seed MAEs; not an ensemble score')
+        cohorts[key]['blocks'] = {name: describe(part) for name, part in frame.groupby('block')} if 'block' in frame else {}
 
 
 def collect(runs, output):
@@ -79,6 +128,7 @@ def collect(runs, output):
         "countries": countries,
         "sources": archive.sources,
     }
+    scoring_cohorts(runs, data["cohorts"])
     for name in ("constraints", "replay", "early_stop", "updates"):
         count = studies[name]["summary"].get("target_count")
         expected = data["cohorts"][studies[name]["cohort"]]["zone_hours"]

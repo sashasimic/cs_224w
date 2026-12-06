@@ -1,0 +1,15 @@
+[Unit]
+Description=Capture ENTSO-E and weather and publish the daily GAT forecast
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__ROOT__
+Environment=ENTSOE_TOKEN_FILE=__TOKEN_FILE__
+Environment=PYTHONUNBUFFERED=1
+UMask=0022
+ExecStart=__PYTHON__ -m epgnn.live_forecast tick
+TimeoutStartSec=1200
+Nice=5
+NoNewPrivileges=yes

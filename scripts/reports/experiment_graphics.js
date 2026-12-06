@@ -156,7 +156,7 @@ function blockTrend(study, seed, selectedBlock) {
   byId("trend-caption").textContent = scope + " · " + metricLabel + " in EUR/MWh. "
     + (relative ? "Difference from the two-epoch real baseline. Below zero means an improvement."
       : "The vertical axis is zoomed to the observed range.")
-    + " Tap a block to select it in the table.";
+    + " Test subset: delivery dates 2025-06-01 to 2026-09-30. Each point pools its own two-month block; it is not a validation score. Tap a block to select it in the table.";
 }
 
 function recipeLegend() {

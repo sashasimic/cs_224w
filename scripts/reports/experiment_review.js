@@ -50,18 +50,25 @@ function metric() { return byId("metric")?.value || "mae"; }
 function cohort(id, study) {
   const sample = data.cohorts[study.cohort];
   const seeds = study.summary.seeds;
-  byId(id).textContent = sample.period.join(" to ") + " · " + sample.zone_hours.toLocaleString("en")
+  byId(id).textContent = (sample.split === "validation" ? "Validation" : "Test") + " · delivery dates " + sample.period.join(" to ") + " · " + sample.zone_hours.toLocaleString("en")
     + " observed zone-hours · " + sample.graph_zones + " graph zones · seeds " + seeds.join(", ") + ".";
 }
-function scores(id, values) {
-  table(id, ["Training recipe", "MAE (EUR/MWh)"], Object.entries(values).map(([name, score]) => [labels[name] || name, format(score[metric()])]), 1);
+function scoreNote(id, cohortKey, options={}) {
+  MetricContext.append(byId(id),MetricContext.describe(data.cohorts,cohortKey,options),id+'-context');
 }
-function comparisons(id, values, names) {
+function scores(id, values, cohortKey, options={}) {
+  const measure=options.metric || metric();
+  const split=data.cohorts[cohortKey].split==='validation'?'Validation':'Test';
+  table(id, ["Training recipe", `${split} ${MetricContext.definitions[measure].label} (${MetricContext.definitions[measure].unit})`], Object.entries(values).map(([name, score]) => [labels[name] || name, format(score[measure])]), 1);
+  scoreNote(id,cohortKey,{...options,metric:measure});
+}
+function comparisons(id, values, names, cohortKey="full", seeds=[0,1,2]) {
   const entries = names ? names.map((key) => [key, values[key]]) : Object.entries(values);
-  table(id, ["Overall price comparison", "Δ MAE", "Paired 95% interval"], entries.map(([key, score]) => {
+  table(id, ["Overall price comparison", "Test price Δ MAE (EUR/MWh)", "Paired 95% interval"], entries.map(([key, score]) => {
     const [a, b] = key.split("_minus_");
     return [(labels[a] || a) + " minus " + (labels[b] || b), signed(score.delta), score.ci95.map(signed).join(" to ")];
   }));
+  scoreNote(id,cohortKey,{metric:"mae",seeds});
 }
 function appendOptions(id, values) {
   for (const value of values) { const option = node("option", value); option.value = value; byId(id).append(option); }
@@ -92,12 +99,14 @@ function updates() {
       const rows = seed === "all" ? study.blocks : study.seed_blocks[Number(seed)];
       values = Object.fromEntries(rows.filter((row) => row.block === block).map((row) => [row.variant, { [metric()]: Number(row[metric()]) }]));
     }
-    scores("scores", values);
+    const selectedSeeds=seed==="all"?study.summary.seeds:[Number(seed)];
+    scores("scores", values,study.cohort,{block,seeds:selectedSeeds});
     blockTrend(study, seed, block);
     seedPlot(study);
     effectPlot("update-effects", baselineEffects(summary.scores, summary.paired_comparisons, "mae"));
     table("seed-scores", ["Training recipe", "Seed 0", "Seed 1", "Seed 2"], Object.keys(study.summary.scores).map((name) => [labels[name], ...study.per_seed.map((run) => format(run.scores[name][metric()]))]));
-    comparisons("comparisons", summary.paired_comparisons);
+    scoreNote("seed-scores",study.cohort,{metric:metric(),seeds:study.summary.seeds});
+    comparisons("comparisons", summary.paired_comparisons,undefined,study.cohort,selectedSeeds);
   }
   for (const id of ["seed", "block", "metric"]) byId(id).addEventListener("change", render);
   byId("trend-mode").addEventListener("change", render);
@@ -113,7 +122,7 @@ function augmentation() {
   mixtureDiagram();
   function render() {
     const { baseline, bootstrap, real_replay } = study.summary.scores;
-    scores("scores", { baseline, bootstrap, real_replay });
+    scores("scores", { baseline, bootstrap, real_replay },study.cohort);
     const paired = { ...studies.constraints.summary.paired_comparisons, ...study.summary.paired_comparisons };
     effectPlot("score-effects", baselineEffects({ baseline, bootstrap, real_replay }, paired));
   }
@@ -124,8 +133,11 @@ function augmentation() {
     ["Real only", format(studies.price_only.summary.pooled.real_fixed.mae), format(studies.price_only.summary.pooled.real_rolling.mae)],
     ["20% additive Monte Carlo", format(studies.price_only.summary.pooled.sim_fixed.mae), format(studies.price_only.summary.pooled.sim_rolling.mae)],
   ]);
-  table("validation-scores", ["Validation arm", "Price MAE", "Steps per epoch"], studies.validation.ranked_trials.map((row) => [row.trial.replaceAll("_", " "), format(row.mae), row.training_steps_per_epoch]));
-  table("overnight-scores", ["Price-only overnight variant", "Updated price MAE"], [...studies.overnight].sort((a, b) => Number(a.sim_rolling_mae_a) - Number(b.sim_rolling_mae_a)).map((row) => [row.variant.replaceAll("_", " "), format(Number(row.sim_rolling_mae_a))]));
+  scoreNote("price-only","price_only");
+  table("validation-scores", ["Validation arm", "Validation price MAE (EUR/MWh)", "Steps per epoch"], studies.validation.ranked_trials.map((row) => [row.trial.replaceAll("_", " "), format(row.mae), row.training_steps_per_epoch]));
+  scoreNote("validation-scores","validation_price_only",{seeds:[0]});
+  table("overnight-scores", ["Price-only overnight variant", "Test price MAE (EUR/MWh)"], [...studies.overnight].sort((a, b) => Number(a.sim_rolling_mae_a) - Number(b.sim_rolling_mae_a)).map((row) => [row.variant.replaceAll("_", " "), format(Number(row.sim_rolling_mae_a))]));
+  scoreNote("overnight-scores","price_only");
 }
 function constraints() {
   const study = studies.constraints;
@@ -134,7 +146,7 @@ function constraints() {
   constraintDiagram();
   function render() {
     const { baseline, constraints, bootstrap_constraints } = study.summary.scores;
-    scores("scores", { baseline, jao_summaries: studies.replay.summary.scores.jao_summaries, constraints, bootstrap_constraints });
+    scores("scores", { baseline, jao_summaries: studies.replay.summary.scores.jao_summaries, constraints, bootstrap_constraints },study.cohort);
     const paired = { ...study.summary.paired_comparisons, ...studies.replay.summary.paired_comparisons };
     effectPlot("score-effects", baselineEffects({
       baseline, jao_summaries: studies.replay.summary.scores.jao_summaries, constraints, bootstrap_constraints,
@@ -177,9 +189,9 @@ function drawLoss() {
 function earlyStopping() {
   const study = studies.early_stop;
   cohort("cohort", study);
-  scores("scores", study.summary.scores);
-  comparisons("comparisons", study.summary.paired_comparisons);
-  byId("loss-caption").textContent = "Loss selection ended at epoch " + study.selection.epochs + ". Best validation loss " + study.selection.best_val.toFixed(5) + " at epoch " + study.selection.best_epoch + ". Dashed line marks that epoch. Horizontal axis is training epoch.";
+  scores("scores", study.summary.scores,study.cohort,{seeds:study.summary.seeds});
+  comparisons("comparisons", study.summary.paired_comparisons,undefined,study.cohort,study.summary.seeds);
+  byId("loss-caption").textContent = "Training: 2016-01-01 to 2024-03-31. Validation: 2024-04-01 to 2025-03-31. Seed 0. Composite L1 loss in transformed price-residual space, plus a 0.5-weighted border residual-spread term; no EUR/MWh unit. Loss selection ended at epoch " + study.selection.epochs + ". Best validation loss " + study.selection.best_val.toFixed(5) + " at epoch " + study.selection.best_epoch + ". Dashed line marks that epoch. Horizontal axis is training epoch.";
   new ResizeObserver(drawLoss).observe(byId("loss-chart"));
   drawLoss();
 }
@@ -193,15 +205,17 @@ function markets() {
     const valid = rows.filter((row) => row.hours > 0);
     const hours = valid.reduce((sum, row) => sum + row.hours, 0);
     const average = (key) => valid.reduce((sum, row) => sum + row[key] * row.hours, 0) / hours;
-    byId("market-cohort").textContent = hours.toLocaleString("en") + " matched zone-hours across " + valid.length + " markets. GAT MAE " + format(average("gat")) + "; benchmark MAE " + format(average("benchmark")) + ".";
-    table("market-scores", ["Market", "GAT MAE", "Benchmark MAE", "Δ MAE", "Avg. forecast gap"], rows.map((row) => [row.name, ...(row.hours > 0 ? [format(row.gat), format(row.benchmark), signed(row.delta), signed(row.gap)] : ["—", "—", "—", "—"])]));
+    byId("market-cohort").textContent = "Test · delivery dates 2025-04-01 to 2026-09-30 · " + hours.toLocaleString("en") + " matched zone-hours across " + valid.length + " markets. GAT MAE " + format(average("gat")) + "; benchmark MAE " + format(average("benchmark")) + ".";
+    table("market-scores", ["Market", "Test GAT price MAE", "Test benchmark price MAE", "Test price Δ MAE", "Avg. forecast gap"], rows.map((row) => [row.name, ...(row.hours > 0 ? [format(row.gat), format(row.benchmark), signed(row.delta), signed(row.gap)] : ["—", "—", "—", "—"])]));
+    scoreNote("market-scores",prefix==="recent_gat_"?"full":"price_only");
+    MetricContext.append(byId("market-scores"),"Each row pools that market’s matched observed zone-hours. The line above pools all listed markets by their hour counts. The benchmark is one ridge price model; GAT errors are averaged over seeds 0, 1 and 2. The signed forecast gap is mean prediction difference, not MAE. All columns use EUR/MWh.","market-aggregation-context");
   }
   for (const id of ["market-model", "market-order"]) byId(id).addEventListener("change", render);
   render();
 }
 if (page === "index") {
   cohort("overview-cohort", studies.updates);
-  scores("overview-scores", studies.updates.summary.scores);
+  scores("overview-scores", studies.updates.summary.scores,studies.updates.cohort);
   effectPlot("overview-effects", baselineEffects(studies.updates.summary.scores, studies.updates.summary.paired_comparisons));
 } else if (page === "updates") updates();
 else if (page === "augmentation") augmentation();
@@ -209,6 +223,10 @@ else if (page === "constraints") constraints();
 else if (page === "early-stopping") earlyStopping();
 else if (page === "markets") markets();
 else if (page === "methods") {
-  table("cohorts", ["Evaluation cohort", "Dates", "Observed zone-hours"], Object.values(data.cohorts).map((row) => [row.description, row.period.join(" to "), row.zone_hours.toLocaleString("en")]));
+  table("cohorts", ["Evaluation cohort", "Split", "Delivery dates", "Observed zone-hours"], Object.values(data.cohorts).map((row) => [row.description, row.split[0].toUpperCase()+row.split.slice(1), row.period.join(" to "), row.zone_hours.toLocaleString("en")]));
   table("sources", ["Source under runs/", "SHA-256"], Object.entries(data.sources));
+}
+
+for(const [index,container] of [...document.querySelectorAll('[data-score-cohort]')].entries()) {
+  MetricContext.append(container,MetricContext.describe(data.cohorts,container.dataset.scoreCohort),`narrative-score-context-${index}`);
 }

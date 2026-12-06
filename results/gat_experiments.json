@@ -8,7 +8,239 @@
       ],
       "zone_hours": 565320,
       "graph_zones": 45,
-      "description": "Full-input studies on matched observed prices"
+      "description": "Full-input studies on matched observed prices",
+      "observed_zones": 43,
+      "metrics": {
+        "mae": {
+          "count": 565320,
+          "sample_unit": "observed zone-hours"
+        },
+        "core_mae": {
+          "count": 157824,
+          "sample_unit": "observed CORE zone-hours"
+        },
+        "core_spread_mae": {
+          "count": 249888,
+          "sample_unit": "CORE border-hours",
+          "border_pairs": 19
+        }
+      },
+      "split": "test",
+      "core_zones": [
+        "AT",
+        "BE",
+        "CZ",
+        "DE_LU",
+        "FR",
+        "HR",
+        "HU",
+        "NL",
+        "PL",
+        "RO",
+        "SI",
+        "SK"
+      ],
+      "aggregation": "Pool absolute errors over valid hours, then average the individual seed MAEs; not an ensemble score",
+      "blocks": {
+        "2025-04": {
+          "period": [
+            "2025-04-01",
+            "2025-05-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-06": {
+          "period": [
+            "2025-06-01",
+            "2025-07-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-08": {
+          "period": [
+            "2025-08-01",
+            "2025-09-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-10": {
+          "period": [
+            "2025-10-01",
+            "2025-11-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62971,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17580,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27835,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-12": {
+          "period": [
+            "2025-12-01",
+            "2026-01-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 63984,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17856,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 28272,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-02": {
+          "period": [
+            "2026-02-01",
+            "2026-03-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 60845,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 16980,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 26885,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-04": {
+          "period": [
+            "2026-04-01",
+            "2026-05-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-06": {
+          "period": [
+            "2026-06-01",
+            "2026-07-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-08": {
+          "period": [
+            "2026-08-01",
+            "2026-09-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62760,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        }
+      }
     },
     "price_only": {
       "period": [
@@ -17,7 +249,239 @@
       ],
       "zone_hours": 539016,
       "graph_zones": 41,
-      "description": "Price-only simulation studies on their reduced zone roster"
+      "description": "Price-only simulation studies on their reduced zone roster",
+      "observed_zones": 41,
+      "metrics": {
+        "mae": {
+          "count": 539016,
+          "sample_unit": "observed zone-hours"
+        },
+        "core_mae": {
+          "count": 157824,
+          "sample_unit": "observed CORE zone-hours"
+        },
+        "core_spread_mae": {
+          "count": 249888,
+          "sample_unit": "CORE border-hours",
+          "border_pairs": 19
+        }
+      },
+      "split": "test",
+      "core_zones": [
+        "AT",
+        "BE",
+        "CZ",
+        "DE_LU",
+        "FR",
+        "HR",
+        "HU",
+        "NL",
+        "PL",
+        "RO",
+        "SI",
+        "SK"
+      ],
+      "aggregation": "Pool absolute errors over valid hours, then average the individual seed MAEs; not an ensemble score",
+      "blocks": {
+        "2025-04": {
+          "period": [
+            "2025-04-01",
+            "2025-05-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60024,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-06": {
+          "period": [
+            "2025-06-01",
+            "2025-07-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60024,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-08": {
+          "period": [
+            "2025-08-01",
+            "2025-09-30"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60024,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-10": {
+          "period": [
+            "2025-10-01",
+            "2025-11-30"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60041,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17580,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27835,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-12": {
+          "period": [
+            "2025-12-01",
+            "2026-01-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 61008,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17856,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 28272,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-02": {
+          "period": [
+            "2026-02-01",
+            "2026-03-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 58015,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 16980,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 26885,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-04": {
+          "period": [
+            "2026-04-01",
+            "2026-05-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60024,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-06": {
+          "period": [
+            "2026-06-01",
+            "2026-07-31"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 60024,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-08": {
+          "period": [
+            "2026-08-01",
+            "2026-09-30"
+          ],
+          "observed_zones": 41,
+          "metrics": {
+            "mae": {
+              "count": 59832,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        }
+      }
     },
     "after_update": {
       "period": [
@@ -26,7 +490,259 @@
       ],
       "zone_hours": 502368,
       "graph_zones": 45,
-      "description": "Update comparisons after the first shared forecast block"
+      "description": "Update comparisons after the first shared forecast block",
+      "observed_zones": 43,
+      "metrics": {
+        "mae": {
+          "count": 502368,
+          "sample_unit": "observed zone-hours"
+        },
+        "core_mae": {
+          "count": 140256,
+          "sample_unit": "observed CORE zone-hours"
+        },
+        "core_spread_mae": {
+          "count": 222072,
+          "sample_unit": "CORE border-hours",
+          "border_pairs": 19
+        }
+      },
+      "split": "test",
+      "core_zones": [
+        "AT",
+        "BE",
+        "CZ",
+        "DE_LU",
+        "FR",
+        "HR",
+        "HU",
+        "NL",
+        "PL",
+        "RO",
+        "SI",
+        "SK"
+      ],
+      "aggregation": "Pool absolute errors over valid hours, then average the individual seed MAEs; not an ensemble score",
+      "blocks": {
+        "2025-06": {
+          "period": [
+            "2025-06-01",
+            "2025-07-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-08": {
+          "period": [
+            "2025-08-01",
+            "2025-09-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-10": {
+          "period": [
+            "2025-10-01",
+            "2025-11-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62971,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17580,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27835,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2025-12": {
+          "period": [
+            "2025-12-01",
+            "2026-01-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 63984,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17856,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 28272,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-02": {
+          "period": [
+            "2026-02-01",
+            "2026-03-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 60845,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 16980,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 26885,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-04": {
+          "period": [
+            "2026-04-01",
+            "2026-05-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-06": {
+          "period": [
+            "2026-06-01",
+            "2026-07-31"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62952,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        },
+        "2026-08": {
+          "period": [
+            "2026-08-01",
+            "2026-09-30"
+          ],
+          "observed_zones": 43,
+          "metrics": {
+            "mae": {
+              "count": 62760,
+              "sample_unit": "observed zone-hours"
+            },
+            "core_mae": {
+              "count": 17568,
+              "sample_unit": "observed CORE zone-hours"
+            },
+            "core_spread_mae": {
+              "count": 27816,
+              "sample_unit": "CORE border-hours",
+              "border_pairs": 19
+            }
+          }
+        }
+      }
+    },
+    "validation_price_only": {
+      "period": [
+        "2024-04-01",
+        "2025-03-31"
+      ],
+      "zone_hours": 359160,
+      "graph_zones": 41,
+      "description": "Short price-only augmentation selection grid",
+      "observed_zones": 41,
+      "metrics": {
+        "mae": {
+          "count": 359160,
+          "sample_unit": "observed zone-hours"
+        },
+        "core_mae": {
+          "count": 105120,
+          "sample_unit": "observed CORE zone-hours"
+        },
+        "core_spread_mae": {
+          "count": 166440,
+          "sample_unit": "CORE border-hours",
+          "border_pairs": 19
+        }
+      },
+      "split": "validation",
+      "core_zones": [
+        "AT",
+        "BE",
+        "CZ",
+        "DE_LU",
+        "FR",
+        "HR",
+        "HU",
+        "NL",
+        "PL",
+        "RO",
+        "SI",
+        "SK"
+      ],
+      "aggregation": "Pool absolute errors over valid hours, then average the individual seed MAEs; not an ensemble score",
+      "blocks": {}
     }
   },
   "config": {

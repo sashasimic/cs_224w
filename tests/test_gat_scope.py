@@ -32,6 +32,20 @@ def model(edges: np.ndarray, pe: bool = True, n_day: int = 14) -> ScopeGAT:
 
 
 class TestScopeGAT(unittest.TestCase):
+    def test_dropout_overrides_target_the_requested_modules(self):
+        zones = [str(i) for i in range(Z)]
+        edges = ring(Z)
+        baseline = G.build_model({"dropout": 0.1}, zones, edges, None, 8, 14)
+        for settings, graph, head in (({"head_dropout": 0.2}, 0.1, 0.2),
+                                      ({"graph_dropout": 0.0}, 0.0, 0.1)):
+            with self.subTest(settings=settings):
+                changed = G.build_model(settings, zones, edges, None, 8, 14)
+                changed.load_state_dict(baseline.state_dict())
+                self.assertEqual(changed.head[3].p, head)
+                for block in changed.blocks:
+                    self.assertEqual(block.drop.p, graph)
+                    self.assertEqual(block.ffn[2].p, graph)
+
     def test_parameter_count_matches_c3_for_every_graph(self):
         for e in (np.zeros((2, 0), np.int64), ring(Z), graphs.full_edges(Z)):
             self.assertEqual(sum(p.numel() for p in model(e).parameters()), 95_425)

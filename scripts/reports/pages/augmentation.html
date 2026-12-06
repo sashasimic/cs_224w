@@ -30,7 +30,7 @@
   </div>
   <div id="comparisons">
   </div>
-  <p>Real replay lowered MAE by 0.187 EUR/MWh versus the original full-input baseline. It also beat bootstrap by 0.078. After excluding the first test block, that latter gap shrank to 0.045 and its interval included zero.</p>
+  <p>On the full test cohort, real replay lowered price MAE by 0.187 EUR/MWh versus the original full-input baseline. It also beat bootstrap by 0.078. After excluding April–May 2025, that latter gap shrank to 0.045 on the June 2025–September 2026 test subset (502,368 observed zone-hours), and its interval included zero.</p>
 </section>
 <section>
   <h2>What “generated” means in this study</h2>
@@ -65,5 +65,6 @@
 </section>
 <section>
   <h2>What happens when only the updates change?</h2>
-  <p>The later <a href="updates.html">three-seed update comparison</a> starts all arms from the same real-only checkpoint. Bootstrap scored 17.520 and replay 17.515 on the same post-update hours. Their paired interval included zero.</p>
+  <p>The later <a href="updates.html">three-seed update comparison</a> starts all arms from the same real-only checkpoint. Test price MAE was 17.520 for bootstrap and 17.515 for replay on the same post-update hours. Their paired interval included zero.</p>
+  <div data-score-cohort="after_update"></div>
 </section>
