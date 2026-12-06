@@ -253,6 +253,9 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
     ev_raw = {sp: M.raw(sp, cfg, zones) for sp in eval_splits}
     scalers = M.fit_scalers(list(fit_raw.values()))
     tens = {sp: M.to_tensors(r, scalers, zones) for sp, r in {**fit_raw, **ev_raw}.items()}
+    for r in (*fit_raw.values(), *ev_raw.values()):                # the unscaled copies are not needed any more
+        r.pop("hist", None)
+        r.pop("xday", None)
 
     extra: dict = {"spread_pairs": M.spread_pairs(zones)}
     if graph not in ("interconnects", "shuffled", "self", "none"):
