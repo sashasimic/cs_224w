@@ -1,0 +1,23 @@
+# The best model, c3_gat_hourmix_feat_jao24 (six constraint summaries per Core zone of D-1), plus generation capacity that is out, as announced by the cutoff: nine relative columns and a 0/1 "has a value" column (epgnn/data/outages.py).
+# Every input is known at the cutoff: the outage columns use only record versions published by 10:00 UTC on D-1.
+# All 50 epochs (patience: 50). Compare with c3_gat_hourmix_feat_jao24.
+model: gat
+feature_set: own_asof+engineered+jao_lag24+outages
+graph: interconnects
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+hour_mixer: bigru
+mixer_inputs: all
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 50
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size

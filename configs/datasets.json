@@ -29,15 +29,15 @@
       }
     },
     "zone_features_hourly": {
-      "version": "v1.1",
+      "version": "v1.2",
       "files": {
         "zone_features_hourly.md": {
-          "md5": "73oCxI53ph4KdoFp7GCIJg==",
-          "size": 5594
+          "md5": "4hmKmj6uNfRJRAyHJb3zKA==",
+          "size": 8513
         },
         "zone_features_hourly.parquet": {
-          "md5": "KIEgCwTcp6kPY0rPYTfFhQ==",
-          "size": 598710769
+          "md5": "RB0xAq5R27f1sRZ8qdIuEA==",
+          "size": 680817711
         }
       }
     },
@@ -77,6 +77,19 @@
         "entsoe_wind_solar_forecast.parquet": {
           "md5": "jJV9VolpuKBWXWcjV9Aj0g==",
           "size": 35866080
+        }
+      }
+    },
+    "entsoe_generation_outages": {
+      "version": "v1.0",
+      "files": {
+        "entsoe_generation_outages.md": {
+          "md5": "0GwrVgdQGFpdx/aFsSRFfA==",
+          "size": 11337
+        },
+        "entsoe_generation_outages.parquet": {
+          "md5": "/aS3yoBRSwU6tjtxj/TAOA==",
+          "size": 21571830
         }
       }
     }
