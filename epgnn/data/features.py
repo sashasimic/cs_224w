@@ -29,7 +29,7 @@ HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "t
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
 # ---- engineered zone columns of zone_features_hourly (built by epgnn.pipeline on branch skl) --------
-# Same rows as zone_nodes_hourly plus 40 derived columns (52 from v1.1, 61 from v1.2); samples.day_inputs fetches a column from there
+# Same rows as zone_nodes_hourly plus 40 derived columns (52 from v1.1, 61 from v1.2, 70 from v1.3); samples.day_inputs fetches a column from there
 # when a feature set names one that the node table does not have.
 HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
 # Observed weather that is known at the cutoff for every hour of day D: the same clock hour one day back
@@ -74,6 +74,14 @@ WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"
 OUTAGES = ["outage_share", "outage_load_rel", "outage_wk_change", "outage_forced_rel", "outage_nuclear_rel",
            "outage_fossil_rel", "outage_hydro_rel", "outage_nb_rel", "outage_europe_rel"]
 OUTAGES_HAS = [HAS + "outage_load_rel"]                                    # 0 before the zone's first published record
+# The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
+# inputs: columns of zone_features_hourly from v1.3, computed by epgnn.data.gfs and appended by
+# scripts/datasets/add_gfs_to_zone_features.py. A forecast of the delivery hour itself from a run that starts ten hours
+# before the cutoff and is normally complete five hours later; the archive's publication times were not available, so
+# "known at the cutoff" rests on that schedule. Ten zones from May 2021; the last two columns exist for every zone.
+GFS = ["gfs_temp", "gfs_wind_cf", "gfs_solar_cf", "gfs_solar_share", "gfs_wind_share", "gfs_residual_rel",
+       "gfs_res_share_wk_change", "gfs_nb_res_share", "gfs_europe_res_share"]
+GFS_HAS = [HAS + "gfs_wind_cf"]                                            # 1 where the zone has GFS data at that hour
 LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
                  "nb_price_lag24"] + JAO_EXPOSURE_LAG24 + WINDSOLAR_LAG24
 # Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
@@ -82,7 +90,7 @@ LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_
 ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + JAO_EXPOSURE
                         + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]]
                         + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + WINDSOLAR + WINDSOLAR_HAS
-                        + OUTAGES + OUTAGES_HAS)
+                        + OUTAGES + OUTAGES_HAS + GFS + GFS_HAS)
 
 FEATURE_SETS: dict[str, list[str]] = {
     "calendar": CALENDAR,
@@ -110,6 +118,12 @@ FEATURE_SETS: dict[str, list[str]] = {
                                                        + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + OUTAGES + OUTAGES_HAS),
     "own_asof+engineered+jao_lag24+ws_day+outages": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
                                                      + WINDSOLAR + WINDSOLAR_HAS + OUTAGES + OUTAGES_HAS),
+    # the morning weather forecast: alone, with the constraint summaries, and with the safe ENTSO-E wind and solar forecast
+    # of one day earlier on top
+    "own_asof+engineered+gfs": OWN_ASOF + ENGINEERED + GFS + GFS_HAS,
+    "own_asof+engineered+jao_lag24+gfs": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]] + GFS + GFS_HAS,
+    "own_asof+engineered+jao_lag24+ws_lag24+gfs": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
+                                                   + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + GFS + GFS_HAS),
 }
 
 # ---- edge columns of zone_edges_hourly --------------------------------------------------------------

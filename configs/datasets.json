@@ -29,15 +29,15 @@
       }
     },
     "zone_features_hourly": {
-      "version": "v1.2",
+      "version": "v1.3",
       "files": {
         "zone_features_hourly.md": {
-          "md5": "4hmKmj6uNfRJRAyHJb3zKA==",
-          "size": 8513
+          "md5": "SyheS7idWkQ4TIZoa75S4A==",
+          "size": 11730
         },
         "zone_features_hourly.parquet": {
-          "md5": "RB0xAq5R27f1sRZ8qdIuEA==",
-          "size": 680817711
+          "md5": "BL3rxkmOlrJcTi2nbYnxaQ==",
+          "size": 704945446
         }
       }
     },
@@ -90,6 +90,19 @@
         "entsoe_generation_outages.parquet": {
           "md5": "/aS3yoBRSwU6tjtxj/TAOA==",
           "size": 21571830
+        }
+      }
+    },
+    "morning_weather_gfs": {
+      "version": "v1.0",
+      "files": {
+        "README.txt": {
+          "md5": "FMR+xSMaXBhsEsR+n8JDbQ==",
+          "size": 5332
+        },
+        "morning_weather.parquet": {
+          "md5": "IQ7PtxSUk8gRBr/0vAajhA==",
+          "size": 23543048
         }
       }
     }
