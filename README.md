@@ -10,7 +10,7 @@ A spatio-temporal graph model of European day-ahead electricity markets. Stanfor
 - **Model tables.** `zone_nodes_hourly` and `zone_edges_hourly` are the per-(zone, hour) and per-(border, hour) inputs the model reads; `jao_cnec_hourly` supplies the constraint nodes. All three share the same zone codes (`DE_LU`, `NO_1`, `IT_NORD`, ...) and UTC hours.
 - **Split** ([configs/splits.json](configs/splits.json)): pretrain 2016-01-01 – 2022-06-08 (no Core constraints yet), train 2022-06-09 – 2024-03-31, validation 2024-04-01 – 2025-03-31, test 2025-04-01 – 2026-09-30 (two summers). Tables stay whole; loaders filter by date.
 - **Decided:** constraint nodes carry RAM and Fmax from the published JAO domain. Zone ids are the weather/JAO codes. Germany before Oct 2018 is the joint DE-AT-LU zone, reported under `DE_LU`.
-- **Open:** ENTSO-E wind/solar day-ahead forecasts and transfer capacities (NTC) are not pulled yet (weather capacity factors and JAO `maxbex` stand in); whether the detailed JAO domain is published before gate closure is unverified (fallback: use day D-1's constraints); whether to use CWE-era constraints in training or treat 2016-22 as constraint-free pretraining.
+- **Open:** ENTSO-E wind/solar day-ahead forecasts are in the bucket (`entsoe_wind_solar_forecast` v1.0) but not yet in the model tables, and their publication time is unverified; transfer capacities (NTC) are not pulled yet (weather capacity factors and JAO `maxbex` stand in); whether the detailed JAO domain is published before gate closure is unverified (fallback: use day D-1's constraints); whether to use CWE-era constraints in training or treat 2016-22 as constraint-free pretraining.
 - **Code:** the basic structure is in place and runs end to end with one super simple, non-trainable model: weekly persistence (`c1_persistence`, forecast = same hour last week). It exercises the whole chain (samples, cutoff, masks, metrics, results file) and sets the reference score (test MAE 29.0 EUR/MWh). No trained model exists yet: XGBoost, GATv2 and the hetero model are stubs with fixed interfaces, one per teammate (see *Experiments*).
 
 ## Repository layout
@@ -51,7 +51,9 @@ cs_224w/
 │       ├── datasets.py      #   pull / push / status / clean for versioned datasets
 │       ├── build_jao_cnec_hourly.py        #   JAO bundle -> constraint-node table (jao_cnec_hourly)
 │       ├── build_agg_zones_hourly.py       #   prices + load + weather -> one row per (zone, hour)
-│       └── build_agg_zone_edges_hourly.py  #   physical flows -> one row per (zone_from, zone_to, hour)
+│       ├── build_agg_zone_edges_hourly.py  #   physical flows -> one row per (zone_from, zone_to, hour)
+│       ├── pull_entsoe_extra.py                #   ENTSO-E API -> local cache: wind and solar forecasts and other items we do not have as bulk files
+│       └── build_entsoe_wind_solar_forecast.py #   that cache -> entsoe_wind_solar_forecast, in the layout of the other raw ENTSO-E tables
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
 ├── runs/                    # predictions and checkpoints per run (gitignored)
 ├── datasets/                # pulled from GCS: data files AND their docs,
@@ -412,6 +414,7 @@ The first two are the model's zone-node and zone-edge tables (Sophie-An's build)
 | `entsoe_prices` | v1.2 | hourly day-ahead prices, 62 areas, Jan 2016 – Oct 2026 |
 | `entsoe_load_forecast` | v1.2 | hourly day-ahead load forecast, 68 areas, Jan 2016 – Oct 2026 |
 | `entsoe_physical_flows` | v1.2 | hourly cross-border flows, 426 directed pairs, Jan 2016 – Oct 2026 |
+| `entsoe_wind_solar_forecast` | v1.0 | hourly day-ahead forecasts of solar, onshore wind and offshore wind, 46 areas (our 45 zones and DE-AT-LU), Jan 2016 – Oct 2026; downloaded from the ENTSO-E API by [scripts/datasets/pull_entsoe_extra.py](scripts/datasets/pull_entsoe_extra.py) and built by [scripts/datasets/build_entsoe_wind_solar_forecast.py](scripts/datasets/build_entsoe_wind_solar_forecast.py). Publication time unverified: due by 18:00 Brussels time on D-1, after our cutoff |
 | `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
 | `jao_cnec_hourly` | v1.0 | JAO physical constraints per hour with RAM, Fmax and PTDF per zone (constraint nodes), May 2015 – Oct 2026; built from Arsen's raw bundle by [scripts/datasets/build_jao_cnec_hourly.py](scripts/datasets/build_jao_cnec_hourly.py) |
 | `agg_zones_hourly` | v1.0 | our own join of prices + load + weather per (zone, hour), 44 zones; built by `scripts/datasets/build_agg_zones_hourly.py` (cross-check for `zone_nodes_hourly`) |

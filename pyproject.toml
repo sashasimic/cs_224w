@@ -21,6 +21,10 @@ model = [
   "matplotlib",
   "pyyaml",
 ]
+# The ENTSO-E API client: only scripts/datasets/pull_entsoe_extra.py needs it.
+download = [
+  "entsoe-py",
+]
 
 [tool.mypy]
 python_version = "3.12"
