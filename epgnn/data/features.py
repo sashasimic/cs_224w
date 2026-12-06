@@ -29,7 +29,7 @@ HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "t
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
 # ---- engineered zone columns of zone_features_hourly (built by epgnn.pipeline on branch skl) --------
-# Same rows as zone_nodes_hourly plus 40 derived columns; samples.day_inputs fetches a column from there
+# Same rows as zone_nodes_hourly plus 40 derived columns (52 from v1.1); samples.day_inputs fetches a column from there
 # when a feature set names one that the node table does not have.
 HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
 # Observed weather that is known at the cutoff for every hour of day D: the same clock hour one day back
@@ -55,12 +55,25 @@ JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
 # Columns built from a 24-hour lag. On the 25-hour day of the autumn clock change their last slot would
 # read day D's own first hour; samples.day_inputs gives that slot the previous slot's value (and rebuilds
 # PRICE_D1, which is computed from the day's price_lag24 values, from the 24 slots that do read D-1).
+# Day-ahead wind and solar forecasts as shares of the load forecast: columns of zone_features_hourly from v1.1,
+# computed by epgnn.data.windsolar from the raw table entsoe_wind_solar_forecast and appended by
+# scripts/datasets/add_windsolar_to_zone_features.py. The plain columns are
+# the forecast for the delivery hour itself. ENTSO-E must publish it by 18:00 Brussels time on D-1, after the
+# cutoff, and the raw table has no publication time, so a run that uses them is conditional on on-time
+# publication. The _lag24 columns are the forecast for the same hour of D-1, due on the evening of D-2.
+WINDSOLAR = ["ws_solar_share", "ws_wind_share", "ws_residual_rel", "ws_res_share_wk_change", "ws_nb_res_share",
+             "ws_europe_res_share"]
+WINDSOLAR_LAG24 = [f"{c}_lag24" for c in WINDSOLAR]
+WINDSOLAR_HAS = [HAS + "ws_solar_share", HAS + "ws_wind_share"]              # which of the two types has a value
+WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]
 LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
-                 "nb_price_lag24"] + JAO_EXPOSURE_LAG24
+                 "nb_price_lag24"] + JAO_EXPOSURE_LAG24 + WINDSOLAR_LAG24
 # Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
 # observed after the cutoff. The day-D JAO exposure is in the list on the condition stated above.
+# The day-D wind and solar forecast is in the list on the same kind of condition (see WINDSOLAR).
 ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + JAO_EXPOSURE
-                        + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]])
+                        + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]]
+                        + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + WINDSOLAR + WINDSOLAR_HAS)
 
 FEATURE_SETS: dict[str, list[str]] = {
     "calendar": CALENDAR,
@@ -71,6 +84,14 @@ FEATURE_SETS: dict[str, list[str]] = {
     "own_asof+engineered": OWN_ASOF + ENGINEERED,
     "own_asof+engineered+jao_lag24": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]],
     "own_asof+engineered+jao_day": OWN_ASOF + ENGINEERED + JAO_EXPOSURE + [HAS + JAO_EXPOSURE[0]],
+    # wind and solar forecasts, without and with the six constraint summaries of D-1; _day is conditional on
+    # on-time publication, _lag24 is not
+    "own_asof+engineered+ws_day": OWN_ASOF + ENGINEERED + WINDSOLAR + WINDSOLAR_HAS,
+    "own_asof+engineered+ws_lag24": OWN_ASOF + ENGINEERED + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24,
+    "own_asof+engineered+jao_lag24+ws_day": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
+                                             + WINDSOLAR + WINDSOLAR_HAS),
+    "own_asof+engineered+jao_lag24+ws_lag24": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
+                                               + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24),
 }
 
 # ---- edge columns of zone_edges_hourly --------------------------------------------------------------

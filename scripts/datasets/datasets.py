@@ -284,8 +284,9 @@ def cmd_push(args):
     files = {}
     for filename, p in staged.items():
         blob = b.blob(blob_path(name, version, filename))
+        blob.chunk_size = 8 * 1024 * 1024        # send a large file in 8 MiB requests, so a slow link does not time out
         print(f"  upload  {blob.name} ...", end="", flush=True)
-        blob.upload_from_filename(str(p))
+        blob.upload_from_filename(str(p), timeout=300)
         blob.reload()
         files[filename] = {"md5": blob.md5_hash, "size": blob.size}
         print(" done")
