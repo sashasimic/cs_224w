@@ -32,7 +32,8 @@ cs_224w/
 │   │   ├── features.py      #   named feature sets + the gate-closure rule (what day D may see)
 │   │   ├── samples.py       #   (zone, day) samples: 168 h history to the cutoff, day-D inputs, 24 targets + mask
 │   │   ├── scaling.py       #   asinh / residual-vs-last-week target, train-only z-scores
-│   │   └── graph.py         #   zone graph + edge features; constraint nodes + PTDF relations (4b)
+│   │   ├── graph.py         #   zone graph + edge features; constraint nodes + PTDF relations (4b)
+│   │   └── constraints.py   #   the Core flow-based domain as link numbers, folded links or constraint nodes (config key constraints of the gat model)
 │   ├── models/              # one module per model family, same run(cfg, fit_splits, eval_splits) interface
 │   │   ├── persistence.py   #   1a  (done)
 │   ├── gru_mlp.py       #   2.5 GRU + MLP, no graph (done)
@@ -311,6 +312,58 @@ Result: fine-tuning is the largest gain of any protocol tried, and the cheapest.
 - **How far to trust it.** One seed. The settings are the ones of branch `skl`, unchanged and fixed before the run, but this test period has been looked at many times across the team's experiments.
 
 For scale, on the same test period: weekly persistence 29.0, LEAR refitted monthly 18.43, and the fine-tuned interconnector GAT of branch `skl` 17.35 to 17.40 over three seeds (numbers from that branch, not rerun here).
+
+### Constraint forms: on the links, as nodes, as folded links (not a checkpoint)
+
+Seven other ways to give the model the Core flow-based constraints, next to the six per-zone summaries of `c3_gat_hourmix_feat_jao24`. Each run starts from `c3_gat_hourmix_feat_e50` (no constraint input) and adds one form through the config key `constraints:` (`epgnn/data/constraints.py`, `epgnn/models/gat.py`); none of them also has the six summaries. Every form reads the domain of the same UTC hour one day earlier, published on D-2 and so known at the cutoff under any reading of the publication times. The source is `constraints_hourly` (built by `epgnn.pipeline` on branch `skl`): about 109 constraints per hour, from June 2022, with a PTDF towards each of the 12 Core zones. Zones outside the Core region and days before June 2022 get no constraint input.
+
+- **`form: links`.** Nine numbers on each existing link between two Core zones: for each direction of an exchange across it, how many constraints it loads (zone-to-zone PTDF of 0.05 or more), the smallest RAM/Fmax among them, their tightness and the room left in MW, plus a 0/1 column. `message: att` puts them in the GATv2 attention score, `message: pair` in pairwise messages.
+- **`form: nodes`.** Every constraint of the hour as a node with eight scale-free features (the set of `gat_constraints.py` on branch `skl`). In each block the constraints collect the zones' states weighted by zone-to-rest PTDF, then each Core zone attends over the constraints it loads. `cnode_l3` has three blocks instead of two.
+- **`form: meta`.** The two hops zone, constraint, zone folded into one: a link between every pair of Core zones (132) whose strength is summed over the constraints both load. `message: weight` uses that strength as a fixed weight; `att` and `pair` feed five numbers per link to an attention score or to pairwise messages.
+- **`control: scrambled`** feeds the real domain of a random other day. It was not run for these forms.
+
+Each run was fit once (50 epochs, `patience: 50`, seed 0) and then fine-tuned every month as in the previous subsection (`<name>_rolling`). `c3_gat_hourmix_feat_rolling` is the no-constraints model fine-tuned the same way.
+
+```bash
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_cnode.yaml           # one form, fit once
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_cnode_rolling.yaml   # the same, fine-tuned; needs runs/c3_gat_hourmix_feat_cnode/model.pt
+```
+
+MAE in EUR/MWh on all zones. Differences are in test MAE against the no-constraints model under the same scheme, with a 95% interval from a paired bootstrap over calendar weeks. Negative is better.
+
+| Config (`c3_gat_hourmix_feat_...`) | Constraint input | Parameters | Fit once: val / test MAE | Test difference to none | Fine-tuned (`..._rolling`): val / test MAE | Test difference to none |
+|---|---|---|---|---|---|---|
+| `e50` | none | 120,193 | 17.40 / 18.71 |  | 17.14 / 16.92 |  |
+| `jao24` | six summaries per Core zone (the best model) | 121,089 | 17.10 / 17.80 | -0.91 [-1.16, -0.66] | 17.04 / 16.82 | -0.10 [-0.18, -0.01] |
+| `clink_att` | link numbers in the attention score | 121,345 | 17.21 / 17.97 | -0.74 [-1.01, -0.49] | 17.06 / 16.87 | -0.06 [-0.13, +0.02] |
+| `clink_pair` | link numbers in the message | 129,281 | 17.33 / 18.16 | -0.55 [-0.72, -0.39] | 17.08 / 16.76 | -0.17 [-0.25, -0.08] |
+| `cnode` | constraint nodes, two blocks | 147,201 | 17.22 / 17.97 | -0.74 [-0.96, -0.51] | 17.10 / 16.85 | -0.07 [-0.15, +0.01] |
+| `cnode_l3` | constraint nodes, three blocks | 185,313 | 17.29 / 18.08 | -0.63 [-0.84, -0.41] | 17.05 / 16.85 | -0.07 [-0.17, +0.05] |
+| `cmeta_weight` | folded links, fixed weights | 136,577 | 17.19 / 17.88 | -0.83 [-1.06, -0.61] | 17.03 / 16.84 | -0.08 [-0.15, 0.00] |
+| `cmeta_att` | folded links in the attention score | 137,345 | 17.17 / 18.13 | -0.58 [-0.79, -0.39] | 17.07 / 16.94 | +0.02 [-0.07, +0.10] |
+| `cmeta_pair` | folded links in the message | 145,665 | 17.48 / 18.26 | -0.45 [-0.65, -0.25] | 17.19 / 16.86 | -0.06 [-0.14, +0.02] |
+
+The same on the price difference across the 21 links that join two Core zones:
+
+| Config | Fit once: Core-border spread MAE | Difference to none | Fine-tuned: Core-border spread MAE | Difference to none |
+|---|---|---|---|---|
+| `e50` | 12.34 |  | 11.81 |  |
+| `jao24` | 12.34 | 0.00 [-0.14, +0.12] | 11.82 | +0.01 [-0.06, +0.08] |
+| `clink_att` | 12.34 | 0.00 [-0.09, +0.10] | 11.77 | -0.04 [-0.10, +0.01] |
+| `clink_pair` | 12.25 | -0.09 [-0.18, 0.00] | 11.78 | -0.03 [-0.10, +0.03] |
+| `cnode` | 12.19 | -0.15 [-0.26, -0.04] | 11.64 | -0.17 [-0.24, -0.11] |
+| `cnode_l3` | 12.03 | -0.31 [-0.42, -0.20] | 11.63 | -0.18 [-0.24, -0.11] |
+| `cmeta_weight` | 12.16 | -0.18 [-0.29, -0.08] | 11.74 | -0.07 [-0.14, 0.00] |
+| `cmeta_att` | 12.12 | -0.22 [-0.34, -0.09] | 11.65 | -0.16 [-0.23, -0.09] |
+| `cmeta_pair` | 12.18 | -0.16 [-0.29, -0.03] | 11.61 | -0.20 [-0.28, -0.12] |
+
+Result: every form helps a model that is fit once, none beats the six summaries, and monthly fine-tuning absorbs almost all of the gain.
+
+- **Fit once.** The seven forms are 0.45 to 0.83 below no constraints and the six summaries 0.91. Folded links with fixed weights and constraint nodes with two blocks are level with the summaries inside their intervals; the other five are 0.17 to 0.46 behind. A third block does not help.
+- **Fine-tuned.** The nine runs span 16.76 to 16.94. `clink_pair` is lowest, but it is not separable from the summaries (-0.06 [-0.15, +0.01]) and is no better on validation. Fine-tuning lowers the no-constraints model by 1.79 and the summaries model by 0.98: the two gains overlap.
+- **Where the fit-once gain sits.** On the Core zones the six summaries lower the error by 4 to 6 between 09:00 and 16:00 Brussels time and raise it by up to 1.5 at night. Four fifths of the gain comes from June 2025 and April to September 2026. It is 3.77 in the hours when the 12 Core prices are within 10 EUR/MWh of each other and 0.65 when they are more than 100 apart. Zones with no constraint data gain too (0.67 on average). Fine-tuned, the summaries move no hour of the day by more than 0.5.
+- **Core-border spreads.** The one difference that survives fine-tuning: constraint nodes and folded links in attention or in the message are 0.16 to 0.20 below no constraints, with intervals clear of zero. The six summaries and the link numbers are not. Four fit-once variants of the summaries model (two seeds, one or eight heads) span 12.30 to 12.38 on this metric; a forecast of no price difference would score 13.18.
+- **How far to trust it.** One seed per run, 18 runs and several ways of slicing the same test period, no scrambled control. The fit-once gains are large against the 0.1 between seeds and the 0.3 a run moves with its stopping point; the fine-tuned differences are not. On Sophie-An's interconnector GAT, fine-tuned every two months, Arsen finds no gain from the six summaries or from constraint nodes either (branch `experiments/gat-adaptation-results`).
 
 ## Data
 
