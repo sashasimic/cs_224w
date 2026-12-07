@@ -1,10 +1,15 @@
-"""The morning weather forecast as zone inputs (NOAA GFS, dataset morning_weather_gfs, built by Arsen).
+"""The morning weather forecast as zone inputs (NOAA GFS, dataset morning_weather_gfs, Arsen's build).
 
-The raw table gives, for ten zones from May 2021, the forecast of the GFS run that starts at 00:00 UTC on D-1 for
-every hour of delivery day D: temperature, and a wind and a solar generation estimate as fractions of capacity
-(generic power curves at six points per zone). That run starts ten hours before the project's cutoff and is
-normally complete about five hours after it starts, so these are forecasts of the delivery hour itself that exist
-at the cutoff. (The archive's own publication times were not available; only the start of the run is recorded.)
+The raw table gives, from May 2021, the forecast of the GFS run that starts at 00:00 UTC on D-1 for every hour of
+delivery day D: temperature, and a wind and a solar generation estimate as fractions of capacity (generic power
+curves at six points per zone). v1.0 of the table holds ten zones (DE_LU, FR, ES, NL, PL, DK_1, EE, LV, LT, IE_SEM);
+v1.1 holds all 45, from the same script, archive snapshot and geography file. This module reads whichever is pinned.
+
+Timing. That run starts ten hours before the project's cutoff, so these are forecasts of the delivery hour itself
+that exist at the cutoff. The table records only the start of the run, so the publication was checked against the
+upload times in NOAA's public archive (scripts/datasets/check_gfs_publication.py): of the 1,978 runs behind the
+table, 1,976 were uploaded within 6.8 hours of their start (median 3.8) and two after the cutoff, 14 June 2021 and
+30 November 2022, both in the training period. Their delivery days are kept.
 
 A fraction of capacity cannot be compared with load. To turn it into megawatts each zone's fleet size is taken from
 the past: over the previous 365 days, ending 48 hours before the hour, the ratio of ENTSO-E's published wind (solar)
@@ -22,14 +27,15 @@ and R = S + W:
   gfs_nb_res_share          mean of R / L over the linked zones that have a value
   gfs_europe_res_share      sum of R over sum of L across the zones that have a value at that hour
 
-The first seven are NaN for the 35 zones without GFS data and before May 2021; the last two give those zones a
-forward-looking number too (a neighbour's, and the covered zones' together). A type whose fleet size cannot be
-estimated (no ENTSO-E forecast in the past year) counts as 0 in R as long as the other type has one. The 0/1 input
+The first three are NaN before May 2021 and for a zone the raw table does not hold (35 zones with v1.0, none with
+v1.1). The next four also need a fleet size: a type whose fleet size cannot be estimated (no ENTSO-E forecast in the
+past year) counts as 0 in R as long as the other type has one, and a zone with neither has no MW columns. The last
+two give every zone a forward-looking number from its neighbours and from all zones with a value. The 0/1 input
 has:gfs_wind_cf (features.HAS) says whether the zone has GFS data. Ratios are cut at +-5.
 
-Where they live. The nine columns are stored in zone_features_hourly from v1.3 and models read them from there
-(tables.engineered). This module is how they are computed: scripts/datasets/add_gfs_to_zone_features.py appends
-table() to v1.2 of that table.
+Where they live. The nine columns are stored in zone_features_hourly (v1.3: built from raw v1.0, ten zones; v1.4:
+built from raw v1.1, all 45 zones) and models read them from there (tables.engineered). This module is how they are
+computed: scripts/datasets/add_gfs_to_zone_features.py writes table() into that table.
 """
 from functools import lru_cache
 
@@ -104,8 +110,8 @@ def grids() -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray, np.ndarray, 
 @lru_cache(maxsize=1)
 def table() -> pd.DataFrame:
     """The nine columns (features.GFS) computed afresh, in the row order of tables.nodes(), float32. For the build
-    script and the tests; models read the stored columns instead. Needs the raw tables pinned:
-    scripts/datasets/datasets.py pull morning_weather_gfs@v1.0 --pin (and entsoe_wind_solar_forecast)."""
+    script and the tests; models read the stored columns instead. Needs the raw tables pinned: morning_weather_gfs
+    (v1.1 for all 45 zones) and entsoe_wind_solar_forecast."""
     m, load, adj, hi, zc = grids()
     cols = compute(m["temp"], m["wind_cf"], m["solar_cf"], m["wind_mw"], m["solar_mw"], load, adj)
     return pd.DataFrame({k: v[hi, zc].astype("float32") for k, v in cols.items()})

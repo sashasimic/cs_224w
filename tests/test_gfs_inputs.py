@@ -4,7 +4,8 @@ Run from the repository root: python -m pytest tests/test_gfs_inputs.py
   1. every column of an hour depends on the GFS forecast and the load forecast of that hour and earlier hours, and on
      ENTSO-E's published wind and solar forecasts only from 48 hours earlier and before
   2. the fleet size is the ratio of the two sums over the past year, and needs 30 days of pairs
-  3. on the real tables the capacity fractions are the raw table's values, and a zone outside the ten has none
+  3. on the real tables (raw table v1.1, all 45 zones) the capacity fractions are the raw table's values, for a zone of
+     Arsen's first ten and for the others, and nothing has a value before May 2021
   4. samples.day_inputs returns these values from the stored table, with the has: flag
   5. the feature sets hold no outcome, and the columns are in the list the cross-hour layer may read
 """
@@ -53,19 +54,21 @@ def test_fleet_size_is_the_ratio_of_sums_over_the_past_year() -> None:
     assert np.allclose(G.fleet(mw, cf)[-1], 1000.0)
 
 
-def test_capacity_fractions_are_the_raw_values_and_other_zones_have_none() -> None:
-    raw = pd.read_parquet(dataset_path("morning_weather_gfs", "morning_weather.parquet"),
-                          filters=[("zone", "==", "FR")], columns=["ts_utc", "wind_power_proxy", "solar_power_proxy", "temperature_2m"])
-    r = raw[raw.ts_utc == pd.Timestamp("2025-07-15 11:00", tz="UTC")].iloc[0]
+def test_capacity_fractions_are_the_raw_values_for_every_zone() -> None:
+    when = pd.Timestamp("2025-07-15 11:00", tz="UTC")
+    raw = pd.read_parquet(dataset_path("morning_weather_gfs", "morning_weather.parquet"), filters=[("ts_utc", "==", when)],
+                          columns=["ts_utc", "zone", "wind_power_proxy", "solar_power_proxy", "temperature_2m"]).set_index("zone")
+    assert len(raw) == 45                                                    # the pinned raw table is v1.1: every zone
     n = tables.nodes()
     t = G.table()
-    at = lambda z: t.iloc[int(np.flatnonzero((n.zone == z).to_numpy() & (n.ts_utc == pd.Timestamp("2025-07-15 11:00", tz="UTC")).to_numpy())[0])]   # noqa: E731
-    fr, at_, se = at("FR"), at("AT"), at("SE_1")
-    assert np.isclose(fr.gfs_wind_cf, r.wind_power_proxy, rtol=1e-5) and np.isclose(fr.gfs_solar_cf, r.solar_power_proxy, rtol=1e-5)
-    assert np.isclose(fr.gfs_temp, r.temperature_2m, rtol=1e-5) and 0 < fr.gfs_solar_share < 2 and fr.gfs_residual_rel < 1
-    assert np.isnan(at_[["gfs_wind_cf", "gfs_solar_share", "gfs_residual_rel"]].to_numpy(dtype=float)).all()   # Austria is not one of the ten
-    assert np.isfinite(at_.gfs_nb_res_share) and np.isfinite(at_.gfs_europe_res_share)      # but Germany is its neighbour
-    assert np.isnan(se.gfs_nb_res_share) and np.isfinite(se.gfs_europe_res_share)           # northern Sweden has no covered neighbour
+    at = lambda z: t.iloc[int(np.flatnonzero((n.zone == z).to_numpy() & (n.ts_utc == when).to_numpy())[0])]   # noqa: E731
+    for z in ("FR", "AT", "SE_1", "IT_SICI"):                                # one of Arsen's first ten, and three of the others
+        x, r = at(z), raw.loc[z]
+        assert np.isclose(x.gfs_wind_cf, r.wind_power_proxy, rtol=1e-5, atol=1e-7) and np.isclose(x.gfs_solar_cf, r.solar_power_proxy, rtol=1e-5), z
+        assert np.isclose(x.gfs_temp, r.temperature_2m, rtol=1e-5), z
+        assert np.isfinite(x.gfs_nb_res_share) and np.isfinite(x.gfs_europe_res_share), z
+    fr = at("FR")
+    assert 0 < fr.gfs_solar_share < 2 and fr.gfs_residual_rel < 1
     assert np.isnan(t[(n.ts_utc < pd.Timestamp("2021-05-01", tz="UTC")).to_numpy()].gfs_wind_cf).all()
 
 
@@ -81,7 +84,7 @@ def test_day_inputs_return_the_stored_values_and_the_flag() -> None:
         assert np.array_equal(x[i, :24, cols.index(c)], ser[c].reindex(keys).to_numpy(), equal_nan=True), c
     flag = cols.index(F.HAS + "gfs_wind_cf")
     at = int(np.flatnonzero((s.zone == "AT") & (s.day == "2024-07-10"))[0])
-    assert (x[i, :24, flag] == 1).all() and (x[at, :24, flag] == 0).all()
+    assert (x[i, :24, flag] == 1).all() and (x[at, :24, flag] == 1).all()        # Austria has the weather too from raw v1.1
 
 
 def test_feature_sets_and_the_list_for_the_cross_hour_layer() -> None:
