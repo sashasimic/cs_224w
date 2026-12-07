@@ -64,7 +64,7 @@ cs_224w/
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
 ├── runs/                    # predictions and checkpoints per run (gitignored)
 ├── datasets/                # pulled from GCS: data files AND their docs,
-│                            #   e.g. zone_nodes_hourly_v1.0.parquet (gitignored), zone_nodes_hourly_v1.0.md (tracked)
+│                            #   e.g. zone_edges_hourly_v1.0.parquet (gitignored), zone_edges_hourly_v1.0.md (tracked)
 ├── staging/                 # drop files here to push a new dataset version (gitignored)
 ├── tmp/                     # local scratch (gitignored)
 └── lectures/                # course notes and the proposal (gitignored, course material)
@@ -560,29 +560,28 @@ Locally the files are flat with the version appended, so `ls datasets/` shows wh
 
 ```
 datasets/
-├── zone_nodes_hourly_v1.0.parquet   zone_nodes_hourly_v1.0.md
-└── zone_edges_hourly_v1.0.parquet   zone_edges_hourly_v1.0.md
+├── zone_features_hourly_v1.4.parquet   zone_features_hourly_v1.4.md
+└── zone_edges_hourly_v1.0.parquet      zone_edges_hourly_v1.0.md
 ```
 
 Code never hardcodes these paths. It asks the manifest, using the version-free name:
 
 ```python
 from epgnn.paths import dataset_path
-nodes = pd.read_parquet(dataset_path("zone_nodes_hourly", "zone_nodes_hourly.parquet"))
-# -> datasets/zone_nodes_hourly_v1.0.parquet
+zones = pd.read_parquet(dataset_path("zone_features_hourly", "zone_features_hourly.parquet"))
+# -> datasets/zone_features_hourly_v1.4.parquet
 ```
 
 so bumping a version in the manifest is the only change needed. `dataset_path` raises if the file isn't pulled or isn't part of that dataset.
 
 | Dataset | Version | Contents | Doc |
 |---|---|---|---|
-| `zone_nodes_hourly` | v1.0 | per (zone, hour): day-ahead price (target), price lags, load forecast, weather (+ lags), net import, JAO Core summaries, `split`; 45 zones, Jan 2016 – Sep 2026 | [datasets/zone_nodes_hourly_v1.0.md](datasets/zone_nodes_hourly_v1.0.md) |
 | `zone_edges_hourly` | v1.0 | per (from, to, hour): physical flow + lags, JAO `maxbex` / scheduled flow, `split`; 180 directed interconnectors | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
-| `zone_features_hourly` | v1.4 | per (zone, hour): the rows of `zone_nodes_hourly` plus 70 engineered columns: cutoff-safe weather (`*_asof`), yesterday's price statistics, load-forecast shape, heat stress, each Core zone's exposure to the flow-based constraints (`jao_*`), from v1.1 the day-ahead wind and solar forecasts as shares of the load forecast (`ws_*`; publication time unverified for the same-day columns), from v1.2 the generation capacity that is out as announced by the cutoff (`outage_*`), and from v1.3 the morning weather forecast (`gfs_*`: ten zones in v1.3, all 45 zones in v1.4) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
+| `zone_features_hourly` | v1.4 | per (zone, hour): the 27 columns of `zone_nodes_hourly` (unchanged, same rows) plus 70 engineered columns: cutoff-safe weather (`*_asof`), yesterday's price statistics, load-forecast shape, heat stress, each Core zone's exposure to the flow-based constraints (`jao_*`), from v1.1 the day-ahead wind and solar forecasts as shares of the load forecast (`ws_*`; publication time unverified for the same-day columns), from v1.2 the generation capacity that is out as announced by the cutoff (`outage_*`), and from v1.3 the morning weather forecast (`gfs_*`: ten zones in v1.3, all 45 zones in v1.4) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
 | `constraints_hourly` | v1.0 | per (constraint, hour): Core flow-based constraints with margins and PTDFs, 6,322 constraints, Jun 2022 – Oct 2026 | [datasets/constraints_hourly_v1.0.md](datasets/constraints_hourly_v1.0.md) |
 | `constraint_catalog` | v1.0 | one row per Core constraint | [datasets/constraint_catalog_v1.0.md](datasets/constraint_catalog_v1.0.md) |
 
-The first two are the model's zone-node and zone-edge tables (Sophie-An's build). The other three come from her feature pipeline (`epgnn.pipeline` on branch `skl`). The two constraint tables are pinned at the versions that branch pins. `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2, `epgnn/data/outages.py`, appended by `scripts/datasets/add_outages_to_zone_features.py`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast`, `entsoe_generation_outages` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. On this branch only `zone_features_hourly` is read (`tables.engineered`, by the feature sets that start with `own_asof`); the two constraint tables are pinned but unused here. Constraint nodes for the full hetero graph come from `jao_cnec_hourly` (below). The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
+`zone_edges_hourly` is Sophie-An's zone-edge table. The other three come from her feature pipeline (`epgnn.pipeline` on branch `skl`). The two constraint tables are pinned at the versions that branch pins. `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2, `epgnn/data/outages.py`, appended by `scripts/datasets/add_outages_to_zone_features.py`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast`, `entsoe_generation_outages` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. `constraints_hourly` is read only by the constraint-form experiments (`epgnn/data/constraints.py`); `constraint_catalog` is pinned but not read here. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
 
 **Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
 
@@ -594,6 +593,7 @@ The first two are the model's zone-node and zone-edge tables (Sophie-An's build)
 | `entsoe_wind_solar_forecast` | v1.0 | hourly day-ahead forecasts of solar, onshore wind and offshore wind, 46 areas (our 45 zones and DE-AT-LU), Jan 2016 – Oct 2026; downloaded from the ENTSO-E API by [scripts/datasets/pull_entsoe_extra.py](scripts/datasets/pull_entsoe_extra.py) and built by [scripts/datasets/build_entsoe_wind_solar_forecast.py](scripts/datasets/build_entsoe_wind_solar_forecast.py). Publication time unverified: due by 18:00 Brussels time on D-1, after our cutoff |
 | `entsoe_generation_outages` | v1.0 | hourly generation capacity that is out per bidding zone, **as announced by the cutoff** (10:00 UTC on D-1), split into planned and forced and by technology, 46 areas, Jan 2016 – Oct 2026; built from every version of every ENTSO-E outage record [15.1.A-D] by [scripts/datasets/build_entsoe_generation_outages.py](scripts/datasets/build_entsoe_generation_outages.py) from bulk files fetched with [scripts/datasets/pull_entsoe_files.py](scripts/datasets/pull_entsoe_files.py). Publication times are in the source, so the timing is verified |
 | `morning_weather_gfs` | v1.1 | Arsen's build (his scripts on branch `experiments/gat-adaptation-results`, run for every zone): the NOAA GFS forecast of the run that starts at 00:00 UTC on D-1, per zone and hour, for all 45 zones (v1.0: ten zones, DE_LU, FR, ES, NL, PL, DK_1, EE, LV, LT, IE_SEM), May 2021 – Sep 2026: temperature, wind speed, radiation, and a wind and a solar estimate as fractions of capacity. Its doc is `README.txt` in the bucket folder; only the table and that file are pinned here |
+| `zone_nodes_hourly` | v1.0 | Sophie-An's base zone table, per (zone, hour): day-ahead price (target), price lags, load forecast, weather (+ lags), net import, JAO Core summaries, `split`; 45 zones, Jan 2016 – Sep 2026. Its 27 columns are part of `zone_features_hourly`, unchanged and in the same rows, so the code reads them from there; its doc, [datasets/zone_nodes_hourly_v1.0.md](datasets/zone_nodes_hourly_v1.0.md), describes them |
 | `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
 | `jao_cnec_hourly` | v1.0 | JAO physical constraints per hour with RAM, Fmax and PTDF per zone (constraint nodes), May 2015 – Oct 2026; built from Arsen's raw bundle by [scripts/datasets/build_jao_cnec_hourly.py](scripts/datasets/build_jao_cnec_hourly.py) |
 | `agg_zones_hourly` | v1.0 | our own join of prices + load + weather per (zone, hour), 44 zones; built by `scripts/datasets/build_agg_zones_hourly.py` (cross-check for `zone_nodes_hourly`) |
@@ -605,7 +605,7 @@ Each has a doc next to it in the bucket (`<dataset>.md`), pulled with the data; 
 
 ```bash
 scripts/datasets/datasets.py pull                  # every dataset at the version the manifest pins
-scripts/datasets/datasets.py pull zone_nodes_hourly   # one dataset, pinned version
+scripts/datasets/datasets.py pull zone_edges_hourly   # one dataset, pinned version
 scripts/datasets/datasets.py pull entsoe_prices@v1.2  # any dataset in the bucket, exact version; manifest untouched
 scripts/datasets/datasets.py pull entsoe_prices@v1.2 --pin  # ...and pin it, so dataset_path() can resolve it
 scripts/datasets/datasets.py pull --latest         # newest version in the bucket (may be newer than pinned)
@@ -617,33 +617,33 @@ scripts/datasets/datasets.py status                # local vs manifest vs bucket
 
 `pull` never re-downloads a file that is already on disk with the expected size, so it costs nothing to run after every `git pull`: if someone bumped a version in the manifest you get the new file, otherwise it's a no-op. Pass `--verify` to MD5-check local files too (slow, reads every file). Downloads are always MD5-checked.
 
-Only one version of each dataset is pulled at a time. Pulling a different version adds a second local file (`zone_nodes_hourly_v1.1.parquet` next to `_v1.0`). `clean` deletes every local file that isn't at the manifest's pinned version; `pull --prune` does the same for just the dataset being pulled.
+Only one version of each dataset is pulled at a time. Pulling a different version adds a second local file (`zone_edges_hourly_v1.1.parquet` next to `_v1.0`). `clean` deletes every local file that isn't at the manifest's pinned version; `pull --prune` does the same for just the dataset being pulled.
 
 ### Pushing a new version
 
-When you have a new build of a dataset, for example a rebuilt node table:
+When you have a new build of a dataset, for example a rebuilt edge table:
 
 ```bash
 # 1. stage the data file(s) and the doc, with unversioned names
-staging/zone_nodes_hourly/
-├── zone_nodes_hourly.parquet
-└── zone_nodes_hourly.md  # start from datasets/zone_nodes_hourly_v1.0.md; add a version-history row:
+staging/zone_edges_hourly/
+├── zone_edges_hourly.parquet
+└── zone_edges_hourly.md  # start from datasets/zone_edges_hourly_v1.0.md; add a version-history row:
                           #   | v1.1 | <what changed> |
 # 2. push
-scripts/datasets/datasets.py push zone_nodes_hourly v1.1
+scripts/datasets/datasets.py push zone_edges_hourly v1.1
 # 3. commit the manifest and the versioned doc copy that push wrote
-git add configs/datasets.json datasets/zone_nodes_hourly_v1.1.md
-git commit -m "zone_nodes_hourly v1.1: <what changed>"
+git add configs/datasets.json datasets/zone_edges_hourly_v1.1.md
+git commit -m "zone_edges_hourly v1.1: <what changed>"
 git push
 ```
 
 What `push` does:
 
-1. **Refuses unless `staging/zone_nodes_hourly/zone_nodes_hourly.md` exists and has a history row for the new version.** This is the only thing you write by hand: one line saying what changed. Without it the push stops before uploading anything. For a brand-new dataset it prints a doc template to start from.
+1. **Refuses unless `staging/zone_edges_hourly/zone_edges_hourly.md` exists and has a history row for the new version.** This is the only thing you write by hand: one line saying what changed. Without it the push stops before uploading anything. For a brand-new dataset it prints a doc template to start from.
 2. Rewrites the mechanical header lines of the doc (version, bucket path, local filenames) so they can't go stale.
-3. Uploads everything in `staging/zone_nodes_hourly/` to `zone_nodes_hourly/v1.1/`. It won't overwrite a version that already exists (`--force` to override; object versioning on the bucket means even that is recoverable).
+3. Uploads everything in `staging/zone_edges_hourly/` to `zone_edges_hourly/v1.1/`. It won't overwrite a version that already exists (`--force` to override; object versioning on the bucket means even that is recoverable).
 4. Updates `configs/datasets.json` with the new version, checksums and sizes.
-5. Copies the staged files into `datasets/` under their versioned names, so you don't re-download what you just uploaded. The data file is gitignored; the doc copy (`datasets/zone_nodes_hourly_v1.1.md`) is tracked, so commit it with the manifest. `scripts/datasets/datasets.py clean` then removes `staging/zone_nodes_hourly/`, since its files now match the pinned version; a staging dir that hasn't been pushed is never deleted.
+5. Copies the staged files into `datasets/` under their versioned names, so you don't re-download what you just uploaded. The data file is gitignored; the doc copy (`datasets/zone_edges_hourly_v1.1.md`) is tracked, so commit it with the manifest. `scripts/datasets/datasets.py clean` then removes `staging/zone_edges_hourly/`, since its files now match the pinned version; a staging dir that hasn't been pushed is never deleted.
 6. Teammates get the new data and doc on their next `git pull && scripts/datasets/datasets.py pull`.
 
 Conventions:

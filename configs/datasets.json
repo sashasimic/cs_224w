@@ -2,19 +2,6 @@
   "project": "cs224w-epgnn-2026",
   "bucket": "cs224w-epgnn-datasets",
   "datasets": {
-    "zone_nodes_hourly": {
-      "version": "v1.0",
-      "files": {
-        "zone_nodes_hourly.md": {
-          "md5": "D8v88G05s4HZlcwRXiDAvg==",
-          "size": 10215
-        },
-        "zone_nodes_hourly.parquet": {
-          "md5": "uVgXvC737NKIX47yja0YXg==",
-          "size": 190962942
-        }
-      }
-    },
     "zone_edges_hourly": {
       "version": "v1.0",
       "files": {
