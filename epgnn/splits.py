@@ -54,11 +54,6 @@ def splits() -> dict[str, tuple[str, str]]:
     return {**{k: (v[0], v[1]) for k, v in _cfg()["splits"].items()}, **_OVERRIDE}
 
 
-def train_all() -> tuple[str, str]:
-    a, b = _cfg()["train_all"]
-    return a, b
-
-
 def split_of(delivery_day: pd.Series) -> pd.Series:
     """Label each delivery day (YYYY-MM-DD string or date) with its split; NaN outside all splits."""
     d = pd.to_datetime(delivery_day)
