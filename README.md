@@ -507,6 +507,49 @@ Result: the largest gain from any input so far, and the first that does not fade
 - **The wind and solar forecast of one day earlier, on top of the morning weather:** 14.64 fine-tuned against 14.89 without it (-0.25 [-0.34, -0.17]); fit once 15.37 against 16.29 (-0.92 [-1.18, -0.67]).
 - **How far to trust it.** One seed per run, and no run with the weather of a shuffled day as a control. The weather-based estimates are generic (one turbine curve and six points per zone): their wind share follows ENTSO-E's forecast of the delivery hour with a median correlation of 0.70 by zone, the solar share with 0.96. The publication check uses upload times of NOAA's archive, not of the copy the table was built from.
 
+### Structure variants, seeds and fine-tuning passes (not a checkpoint)
+
+The last runs on the best model, `jao24_ws24_gfs45` (the row above: test 15.37 fit once, 14.64 fine-tuned): four changes to the network, seeds 1 and 2, and more passes per monthly update. The variants are config keys of `epgnn/models/gat.py`, all off by default, so the default model is unchanged (121,089 parameters; `tests/test_structure_variants.py`):
+
+- `post_mixer: bigru` (`mix2`): a second cross-hour layer after the graph blocks, so what a zone hears from its neighbours at one hour reaches its other hours. Allowed only when every day-D input is known at the cutoff and there are no link or constraint inputs.
+- `layers: 3` (`l3`): a third graph block, so a message travels three links.
+- `global_node: mean` (`vnode`): a market-wide node in every block. Per (day, hour) the zones' states are averaged, passed through a small network and handed back to every zone (about 50k more parameters).
+- `zone_pe: 8, pe_signs: fixed` (`pe8`): the zone's position as 8 Laplacian eigenvectors of the interconnector graph, each with a fixed sign (`epgnn/data/graph.py`, `laplacian_pe(fix_signs=True)`).
+
+```bash
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_vnode.yaml            # fit once, 50 epochs
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_vnode_rolling.yaml    # fine-tuned every month; needs the fit's model.pt
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml       # the best model, 8 passes per update; needs its model.pt
+```
+
+Seed 0, fine-tuned with 2 passes per update; differences in test MAE to the best model trained the same way, with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
+
+| Config (`c3_gat_hourmix_feat_jao24_ws24_gfs45_...`) | Val MAE, fit once | Test MAE, fit once | Val MAE, fine-tuned | Test MAE, fine-tuned | Test MAE, Core, fine-tuned | Test spread MAE, fine-tuned | Test difference, fit once | Test difference, fine-tuned |
+|---|---|---|---|---|---|---|---|---|
+| (the best model) | 15.29 | 15.37 | 15.08 | 14.64 | 15.40 | 12.75 | | |
+| `mix2` | 15.34 | 15.52 | 15.00 | 14.58 | 15.31 | 12.77 | +0.15 [+0.04, +0.25] | -0.07 [-0.14, +0.01] |
+| `l3` | 15.21 | 15.48 | 15.07 | 14.71 | 15.42 | 12.72 | +0.10 [+0.00, +0.21] | +0.06 [-0.02, +0.14] |
+| `vnode` | 15.14 | 15.33 | 15.03 | 14.63 | 15.32 | 12.64 | -0.04 [-0.16, +0.06] | -0.02 [-0.11, +0.07] |
+| `pe8` | 15.18 | 15.82 | 15.03 | 14.63 | 15.34 | 12.70 | +0.44 [+0.27, +0.64] | -0.01 [-0.09, +0.07] |
+
+- **No variant beats the best model once fine-tuned.** All are within 0.07 of it on test, every interval includes zero, and on validation none is ahead by more than 0.08 (`mix2`, -0.08 [-0.17, +0.01]). The best model stays as it is.
+- **The market-wide node is the only one with an effect: on spreads.** Test spread MAE -0.11 [-0.16, -0.07] fine-tuned, -0.18 [-0.25, -0.11] fit once.
+- **The fixed-sign position hurts the model fit once** (+0.44 on test, +0.83 on Core zones) although it is ahead on validation (-0.11 [-0.22, -0.00]). Fine-tuning removes the difference.
+
+**Seeds.** Seeds 1 and 2 of the best model, fit once and fine-tuned (`_seed1`, `_seed2` and their `_rolling`; only the seed differs). Test MAE, seeds 0 / 1 / 2: fit once 15.37 / 15.67 / 15.44 (mean 15.49, standard deviation 0.15); fine-tuned 14.64 / 14.82 / 14.72 (mean 14.73, sd 0.09; validation 15.08 / 15.19 / 15.12). Seed 0, the run every comparison above uses, is the luckiest of the three on test. Fine-tuning shrinks the differences between seeds, so differences under about 0.1 between fine-tuned runs of one seed are noise.
+
+**Passes per monthly update.** The fine-tuning above makes 2 passes over the 730-day window before each month. Arsen's study of update budgets (branch `experiments/gat-adaptation-results`, two-month updates) found 4 passes better than 2 (-0.08) and 8 a little better again (-0.04). The same here, on all three seeds from the same fitted weights (`_rolling_e4`, `_rolling_e8`; only `rolling.epochs` differs):
+
+| Passes per update | Test MAE, seeds 0 / 1 / 2 | Mean (sd) | Val MAE, mean | Test spread MAE, mean | The three seeds' forecasts averaged: val / test |
+|---|---|---|---|---|---|
+| 2 | 14.64 / 14.82 / 14.72 | 14.73 (0.09) | 15.13 | 12.77 | 14.89 / 14.50 |
+| 4 | 14.54 / 14.65 / 14.62 | 14.60 (0.06) | 15.10 | 12.70 | 14.86 / 14.36 |
+| 8 | 14.52 / 14.59 / 14.59 | 14.57 (0.04) | 15.08 | 12.67 | 14.82 / 14.26 |
+
+Differences pooled over the three seeds (paired bootstrap over calendar weeks): test 4 vs 2 passes -0.12 [-0.14, -0.10], 8 vs 2 -0.16 [-0.21, -0.10], 8 vs 4 -0.04 [-0.07, +0.00]; validation -0.03 [-0.05, -0.01], -0.05 [-0.09, -0.01], -0.02 [-0.05, +0.01]. For the averaged forecasts 8 vs 4 passes is -0.09 [-0.13, -0.05] on test and -0.04 [-0.07, -0.01] on validation.
+
+Result: more passes help and flatten after 4, as in Arsen's study. 8 passes are kept, mainly because the averaged forecast keeps gaining. **The best usable model of the project is the best model fine-tuned with 8 passes: test MAE 14.52 for seed 0, 14.57 ± 0.04 over three seeds, and 14.26 for the three seeds' forecasts averaged.** An 8-pass run takes about 85 minutes with three running at once on a laptop (4 passes: 44 minutes).
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
