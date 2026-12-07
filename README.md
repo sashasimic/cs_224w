@@ -468,6 +468,45 @@ Result: outages add nothing that the model can use beyond what it already has.
 - **Why so little.** Capacity out as announced is mostly planned and changes slowly, and maintenance is scheduled for periods of low demand: within a zone its level hardly correlates with the hourly price (median correlation 0.0 on the test period). Yesterday's prices already reflect which plants are offline.
 - **How far to trust it.** One seed per run. Reporting differs by country (a few areas file records late or after the fact, Croatia files none), and only units of 100 MW and plants of 200 MW and more are in the source.
 
+### Morning weather forecast as inputs (not a checkpoint)
+
+The wind and solar forecasts of the delivery hour are worth about 2.4 to 2.7 EUR/MWh (two subsections up), but most zones publish them after the cutoff. These runs use a forecast with clean timing: the NOAA GFS weather run that starts at 00:00 UTC on D-1 and is published about six hours before the cutoff. The raw table is `morning_weather_gfs`: v1.0 is Arsen's build for ten zones (branch `experiments/gat-adaptation-results`), v1.1 his scripts run for all 45 zones. `epgnn/data/gfs.py` turns it into nine columns per zone and hour (`gfs_*`): the forecast temperature, wind and solar as fractions of capacity, and megawatt versions of them, scaled by a fleet size that is estimated from ENTSO-E's published forecasts of at least two days earlier. They are stored in `zone_features_hourly` v1.3 (ten zones) and v1.4 (all 45) by `scripts/datasets/add_gfs_to_zone_features.py`. `scripts/datasets/check_gfs_publication.py` checks the timing against the upload times in NOAA's public archive: of the 1,978 runs behind the table, 1,976 were uploaded before the cutoff (median 3.8 hours after the run starts), and the two late ones are in the training period.
+
+```bash
+scripts/datasets/datasets.py pull                                                        # zone_features_hourly v1.4 and morning_weather_gfs v1.1 are pinned on this branch
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45.yaml             # fit once, 50 epochs
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
+```
+
+The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) were made with `zone_features_hourly` v1.3 pinned; every result file records the versions it read. Two differences are given for each run: to the best model trained the same way (`jao24`, test 17.80, for a run fit once; `jao24_rolling`, 16.82, for a fine-tuned run), and to the same model without the morning weather, which is the effect of the weather alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
+
+| Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
+|---|---|---|---|---|---|---|---|---|
+| `gfs` | `e50` (no constraints) + morning weather | 10 | 15.87 | 16.40 | 17.36 | 13.51 | -1.40 [-1.61, -1.20] | -2.31 [-2.68, -1.94] |
+| `jao24_gfs` | `jao24` (the best model) + morning weather | 10 | 15.75 | 16.63 | 17.59 | 13.79 | -1.17 [-1.36, -0.97] | -1.17 [-1.36, -0.97] |
+| `gfs45` | `e50` + morning weather | 45 | 15.39 | 15.75 | 16.83 | 13.37 | -2.05 [-2.35, -1.78] | -2.96 [-3.36, -2.57] |
+| `jao24_gfs45` | `jao24` + morning weather | 45 | 15.45 | 16.29 | 17.87 | 13.61 | -1.51 [-1.88, -1.11] | -1.51 [-1.88, -1.11] |
+| `jao24_ws24_gfs45` | `jao24_ws24` (+ the wind and solar forecast of one day earlier) + morning weather | 45 | 15.29 | 15.37 | 16.34 | 13.27 | -2.43 [-2.74, -2.12] | -1.93 [-2.22, -1.66] |
+
+Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
+
+| Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
+|---|---|---|---|---|---|---|---|---|
+| `jao24_gfs_rolling` | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
+| `gfs45_rolling` | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
+| `jao24_gfs45_rolling` | `jao24_gfs45` fine-tuned | 45 | 15.20 | 14.89 | 15.51 | 12.80 | -1.93 [-2.16, -1.69] | -1.93 [-2.16, -1.69] |
+| `jao24_ws24_gfs45_rolling` | `jao24_ws24_gfs45` fine-tuned | 45 | 15.08 | 14.64 | 15.40 | 12.75 | -2.18 [-2.42, -1.94] | -2.00 [-2.25, -1.76] |
+
+Result: the largest gain from any input so far, and the first that does not fade when the model is fine-tuned.
+
+- **Best model + morning weather for all 45 zones: 17.80 to 16.29 fit once, 16.82 to 14.89 fine-tuned.** The fine-tuned gain is 1.93 (1.69 to 2.16), and the spread error falls from 13.57 to 12.80. Constraint inputs and outages lost their gain under fine-tuning; this one does not.
+- **Ten zones to 45.** Fine-tuned, the ten-zone weather gains 1.24 and the 45-zone weather 1.93. With ten zones the gain is 3.19 in those ten, 1.42 in the zones linked to them and 0.07 in the zones with no link to them; with 45 zones it is 3.53, 2.32 and 0.79.
+- **Against the ceiling.** ENTSO-E's forecast of the delivery hour, which is not known at the cutoff for most zones, gives 14.15 fine-tuned. The morning weather reaches 72% of that gain; 0.74 is left.
+- **It is a gain in seeing supply.** Fine-tuned, the error falls by 6% in hours where ENTSO-E's wind and solar forecast is under 10% of load and by 21% where it is over 75%. Hours with a price of 30 EUR/MWh or less are 20% of the test period and carry 55% of the gain. At night (00:00 to 05:00) almost nothing changes (-0.17).
+- **Constraints on top of the weather.** With the 45-zone weather the model without constraint inputs scores 15.75 fit once and 14.97 fine-tuned, against 16.29 and 14.89 with the six summaries (differences +0.54 [+0.32, +0.78] and -0.08 [-0.15, -0.01]). Fine-tuned, the summaries are worth about 0.1 with or without weather.
+- **The wind and solar forecast of one day earlier, on top of the morning weather:** 14.64 fine-tuned against 14.89 without it (-0.25 [-0.34, -0.17]); fit once 15.37 against 16.29 (-0.92 [-1.18, -0.67]).
+- **How far to trust it.** One seed per run, and no run with the weather of a shuffled day as a control. The weather-based estimates are generic (one turbine curve and six points per zone): their wind share follows ENTSO-E's forecast of the delivery hour with a median correlation of 0.70 by zone, the solar share with 0.96. The publication check uses upload times of NOAA's archive, not of the copy the table was built from.
+
 ## Data
 
 The parquet files live in `gs://cs224w-epgnn-datasets` (GCP project `cs224w-epgnn-2026`), versioned by path:
