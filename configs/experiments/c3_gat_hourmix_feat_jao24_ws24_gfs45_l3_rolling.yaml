@@ -1,0 +1,28 @@
+# c3_gat_hourmix_feat_jao24_ws24_gfs45_l3 with the monthly fine-tuning of epgnn.rolling (2 epochs at lr 0.0001 on the 730 days before each
+# month), started from that run's weights.
+model: gat
+feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
+graph: interconnects
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 3
+hour_mixer: bigru
+mixer_inputs: all
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+init_from: c3_gat_hourmix_feat_jao24_ws24_gfs45_l3      # no fit here: the weights of that run
+rolling:
+  window_days: 730
+  epochs: 2
+  lr: 0.0001
+  start: continue
+epochs: 50
+lr: 0.001
+patience: 50
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size

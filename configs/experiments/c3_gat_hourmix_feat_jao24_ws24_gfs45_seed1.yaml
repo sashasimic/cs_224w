@@ -1,0 +1,25 @@
+# Seed 1 of c3_gat_hourmix_feat_jao24_ws24_gfs45: the same config with only the seed changed (tmp/seeds_plan.py).
+# The best model plus ENTSO-E's wind and solar forecast of the same hour one day earlier, plus the morning weather forecast for ALL 45 ZONES
+# (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs v1.1, columns gfs_* of zone_features_hourly v1.4): nine columns and a 0/1
+# "has a value" column (epgnn/data/gfs.py).
+# All 50 epochs (patience: 50). Compare with c3_gat_hourmix_feat_jao24_ws24 and c3_gat_hourmix_feat_jao24_gfs45.
+model: gat
+feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
+graph: interconnects
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+hour_mixer: bigru
+mixer_inputs: all
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 50
+batch_days: 16
+spread_weight: 0.5
+seed: 1
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size
