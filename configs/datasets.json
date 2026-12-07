@@ -67,19 +67,6 @@
         }
       }
     },
-    "entsoe_generation_outages": {
-      "version": "v1.0",
-      "files": {
-        "entsoe_generation_outages.md": {
-          "md5": "0GwrVgdQGFpdx/aFsSRFfA==",
-          "size": 11337
-        },
-        "entsoe_generation_outages.parquet": {
-          "md5": "/aS3yoBRSwU6tjtxj/TAOA==",
-          "size": 21571830
-        }
-      }
-    },
     "morning_weather_gfs": {
       "version": "v1.1",
       "files": {

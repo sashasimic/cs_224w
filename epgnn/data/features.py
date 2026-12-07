@@ -66,14 +66,6 @@ WINDSOLAR = ["ws_solar_share", "ws_wind_share", "ws_residual_rel", "ws_res_share
 WINDSOLAR_LAG24 = [f"{c}_lag24" for c in WINDSOLAR]
 WINDSOLAR_HAS = [HAS + "ws_solar_share", HAS + "ws_wind_share"]              # which of the two types has a value
 WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]
-# Generation capacity that is out, as announced by the cutoff: columns of zone_features_hourly from v1.2, computed by
-# epgnn.data.outages from the raw table entsoe_generation_outages and appended by
-# scripts/datasets/add_outages_to_zone_features.py. For an hour of day D the raw table uses only outage-record versions
-# published by 10:00 UTC on D-1 (the source has the publication time of every version), so these are known at the
-# cutoff without any condition and have no lagged twin.
-OUTAGES = ["outage_share", "outage_load_rel", "outage_wk_change", "outage_forced_rel", "outage_nuclear_rel",
-           "outage_fossil_rel", "outage_hydro_rel", "outage_nb_rel", "outage_europe_rel"]
-OUTAGES_HAS = [HAS + "outage_load_rel"]                                    # 0 before the zone's first published record
 # The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
 # inputs: columns of zone_features_hourly from v1.3, computed by epgnn.data.gfs and appended by
 # scripts/datasets/add_gfs_to_zone_features.py. A forecast of the delivery hour itself from a run that starts ten hours
@@ -90,7 +82,7 @@ LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_
 ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + JAO_EXPOSURE
                         + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]]
                         + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + WINDSOLAR + WINDSOLAR_HAS
-                        + OUTAGES + OUTAGES_HAS + GFS + GFS_HAS)
+                        + GFS + GFS_HAS)
 
 FEATURE_SETS: dict[str, list[str]] = {
     "calendar": CALENDAR,
@@ -109,15 +101,6 @@ FEATURE_SETS: dict[str, list[str]] = {
                                              + WINDSOLAR + WINDSOLAR_HAS),
     "own_asof+engineered+jao_lag24+ws_lag24": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
                                                + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24),
-    # generation outages as announced by the cutoff: alone, with the constraint summaries, and with the wind and solar
-    # forecasts on top (ws_lag24: every input is safe; ws_day: conditional on on-time publication of that forecast)
-    "own_asof+engineered+outages": OWN_ASOF + ENGINEERED + OUTAGES + OUTAGES_HAS,
-    "own_asof+engineered+jao_lag24+outages": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                                              + OUTAGES + OUTAGES_HAS),
-    "own_asof+engineered+jao_lag24+ws_lag24+outages": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                                                       + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + OUTAGES + OUTAGES_HAS),
-    "own_asof+engineered+jao_lag24+ws_day+outages": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                                                     + WINDSOLAR + WINDSOLAR_HAS + OUTAGES + OUTAGES_HAS),
     # the morning weather forecast: alone, with the constraint summaries, and with the safe ENTSO-E wind and solar forecast
     # of one day earlier on top
     "own_asof+engineered+gfs": OWN_ASOF + ENGINEERED + GFS + GFS_HAS,

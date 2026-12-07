@@ -33,7 +33,6 @@ cs_224w/
 │   │   ├── graph.py         #   zone graph + edge features; constraint nodes + PTDF relations (4b)
 │   │   ├── constraints.py   #   the Core flow-based domain as link numbers, folded links or constraint nodes (config key constraints of the gat model)
 │   │   ├── windsolar.py     #   day-ahead wind and solar forecasts as zone features (the ws_* columns of zone_features_hourly v1.1)
-│   │   ├── outages.py       #   generation capacity out, as announced by the cutoff, as zone features (the outage_* columns of zone_features_hourly v1.2)
 │   │   └── gfs.py           #   the morning weather forecast (NOAA GFS, Arsen's table) as zone features (the gfs_* columns of zone_features_hourly: ten zones in v1.3, all 45 in v1.4)
 │   ├── models/              # one module per model family, same run(cfg, fit_splits, eval_splits) interface
 │   │   ├── persistence.py   #   1a  (done)
@@ -56,9 +55,6 @@ cs_224w/
 │       ├── pull_entsoe_extra.py                #   ENTSO-E API -> local cache: wind and solar forecasts and other items we do not have as bulk files
 │       ├── build_entsoe_wind_solar_forecast.py #   that cache -> entsoe_wind_solar_forecast, in the layout of the other raw ENTSO-E tables
 │       ├── add_windsolar_to_zone_features.py   #   zone_features_hourly v1.0 + the wind and solar columns of epgnn/data/windsolar.py -> v1.1
-│       ├── pull_entsoe_files.py                #   ENTSO-E File Library (bulk files, account login) -> tmp/entsoe_bulk/
-│       ├── build_entsoe_generation_outages.py  #   every version of every outage record -> capacity out per zone and hour as announced by the cutoff
-│       ├── add_outages_to_zone_features.py     #   zone_features_hourly v1.1 + the outage columns of epgnn/data/outages.py -> v1.2
 │       ├── add_gfs_to_zone_features.py         #   zone_features_hourly v1.2 + the morning-weather columns of epgnn/data/gfs.py -> v1.3; v1.3 with those columns rebuilt for all 45 zones -> v1.4
 │       └── check_gfs_publication.py            #   when each 00:00 UTC GFS run reached NOAA's public archive, against the cutoff
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
@@ -430,37 +426,7 @@ Result: tomorrow's wind and solar are worth more than anything else tried, and a
 
 ### Generation outages as inputs (not a checkpoint)
 
-A second input about the delivery day's supply, and one with clean timing: the generation capacity that is out, as announced by the cutoff. The raw table is `entsoe_generation_outages` v1.0, built from ENTSO-E's bulk files of item 15.1.A-D (`scripts/datasets/pull_entsoe_files.py`, `build_entsoe_generation_outages.py`). Outage records are revised, often many times, and the bulk files keep every version with its publication time; for an hour of delivery day D the table counts only the newest version published by 10:00 UTC on D-1, so an outage prolonged or announced after the cutoff is not in the value (`tests/test_outage_build.py`). Over all areas the announced capacity out is 98% of what turned out. Nine zone features are computed from it by `epgnn/data/outages.py` and stored in `zone_features_hourly` v1.2: the share of the reporting fleet that is out, the capacity out against the zone's normal load and its change on last week, the forced, nuclear, fossil and hydro parts, and the same ratio for the neighbours and for all zones together.
-
-```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_out.yaml             # fit once, 50 epochs
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_out_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
-```
-
-Each run adds the outage columns to a model that already has a score, so the difference is the effect of outages alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
-
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the same model without outages |
-|---|---|---|---|---|---|---|
-| `out` | `e50` (no constraints) + outages | 17.32 | 18.13 | 19.75 | 14.13 | -0.58 [-0.82, -0.35] |
-| `jao24_out` | `jao24` (the best model) + outages | 17.24 | 17.97 | 19.67 | 14.27 | +0.17 [+0.04, +0.30] |
-| `jao24_ws24_out` | `jao24_ws24` (+ the wind and solar forecast of one day earlier) + outages | 17.21 | 17.46 | 19.09 | 14.10 | +0.15 [+0.05, +0.24] |
-| `jao24_ws_out` | `jao24_ws` (+ the wind and solar forecast of the delivery hour) + outages | 14.55 | 15.31 | 16.24 | 13.10 | -0.06 [-0.20, +0.07] |
-
-Fine-tuned every month:
-
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the same model without outages |
-|---|---|---|---|---|---|---|
-| `out_rolling` | `out` fine-tuned | 17.16 | 16.89 | 17.91 | 13.54 | -0.03 [-0.12, +0.05] |
-| `jao24_out_rolling` | `jao24_out` fine-tuned | 17.05 | 16.80 | 17.91 | 13.59 | -0.02 [-0.11, +0.08] |
-| `jao24_ws24_out_rolling` | `jao24_ws24_out` fine-tuned | 17.02 | 16.63 | 17.75 | 13.58 | -0.01 [-0.08, +0.06] |
-| `jao24_ws_out_rolling` | `jao24_ws_out` fine-tuned | 14.32 | 14.11 | 14.45 | 12.45 | -0.04 [-0.11, +0.03] |
-
-Result: outages add nothing that the model can use beyond what it already has.
-
-- **Fine-tuned, no difference in any of the four settings.** Every interval includes zero, and neither the Core zones nor the spreads move (spreads are 0.11 worse in the last row).
-- **Fit once, they help only the model without constraint inputs**, by 0.58 (1.07 on the Core zones). With the constraint summaries already in, they are neutral to slightly worse. This is the pattern of the constraint forms: a model that is going stale gains from any fresh signal about the state of the market, the signals overlap, and monthly fine-tuning supplies the same from recent prices.
-- **Why so little.** Capacity out as announced is mostly planned and changes slowly, and maintenance is scheduled for periods of low demand: within a zone its level hardly correlates with the hourly price (median correlation 0.0 on the test period). Yesterday's prices already reflect which plants are offline.
-- **How far to trust it.** One seed per run. Reporting differs by country (a few areas file records late or after the fact, Croatia files none), and only units of 100 MW and plants of 200 MW and more are in the source.
+Moved to branch `experiments_outages`, with its code, data, configs and results. Nine zone inputs from the generation capacity that is out, as announced by the cutoff (every version of every ENTSO-E outage record, `entsoe_generation_outages` v1.0). Fit once they helped only the model without constraint inputs (test MAE -0.58) and made the models with them worse (+0.15 to +0.17); fine-tuned every month, none of the four settings differed from the same model without outages (-0.04 to -0.01, every interval including zero). The `outage_*` columns stay in `zone_features_hourly` v1.4, but no model on `main` reads them.
 
 ### Morning weather forecast as inputs (not a checkpoint)
 
@@ -581,7 +547,7 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 | `constraints_hourly` | v1.0 | per (constraint, hour): Core flow-based constraints with margins and PTDFs, 6,322 constraints, Jun 2022 – Oct 2026 | [datasets/constraints_hourly_v1.0.md](datasets/constraints_hourly_v1.0.md) |
 | `constraint_catalog` | v1.0 | one row per Core constraint | [datasets/constraint_catalog_v1.0.md](datasets/constraint_catalog_v1.0.md) |
 
-`zone_edges_hourly` is Sophie-An's zone-edge table. The other three come from her feature pipeline (`epgnn.pipeline` on branch `skl`). The two constraint tables are pinned at the versions that branch pins. `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2, `epgnn/data/outages.py`, appended by `scripts/datasets/add_outages_to_zone_features.py`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast`, `entsoe_generation_outages` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. `constraints_hourly` is read only by the constraint-form experiments (`epgnn/data/constraints.py`); `constraint_catalog` is pinned but not read here. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
+`zone_edges_hourly` is Sophie-An's zone-edge table. The other three come from her feature pipeline (`epgnn.pipeline` on branch `skl`). The two constraint tables are pinned at the versions that branch pins. `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2; their code is on branch `experiments_outages`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. `constraints_hourly` is read only by the constraint-form experiments (`epgnn/data/constraints.py`); `constraint_catalog` is pinned but not read here. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
 
 **Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
 
@@ -591,7 +557,7 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 | `entsoe_load_forecast` | v1.2 | hourly day-ahead load forecast, 68 areas, Jan 2016 – Oct 2026 |
 | `entsoe_physical_flows` | v1.2 | hourly cross-border flows, 426 directed pairs, Jan 2016 – Oct 2026 |
 | `entsoe_wind_solar_forecast` | v1.0 | hourly day-ahead forecasts of solar, onshore wind and offshore wind, 46 areas (our 45 zones and DE-AT-LU), Jan 2016 – Oct 2026; downloaded from the ENTSO-E API by [scripts/datasets/pull_entsoe_extra.py](scripts/datasets/pull_entsoe_extra.py) and built by [scripts/datasets/build_entsoe_wind_solar_forecast.py](scripts/datasets/build_entsoe_wind_solar_forecast.py). Publication time unverified: due by 18:00 Brussels time on D-1, after our cutoff |
-| `entsoe_generation_outages` | v1.0 | hourly generation capacity that is out per bidding zone, **as announced by the cutoff** (10:00 UTC on D-1), split into planned and forced and by technology, 46 areas, Jan 2016 – Oct 2026; built from every version of every ENTSO-E outage record [15.1.A-D] by [scripts/datasets/build_entsoe_generation_outages.py](scripts/datasets/build_entsoe_generation_outages.py) from bulk files fetched with [scripts/datasets/pull_entsoe_files.py](scripts/datasets/pull_entsoe_files.py). Publication times are in the source, so the timing is verified |
+| `entsoe_generation_outages` | v1.0 | hourly generation capacity that is out per bidding zone, **as announced by the cutoff** (10:00 UTC on D-1), split into planned and forced and by technology, 46 areas, Jan 2016 – Oct 2026; built from every version of every ENTSO-E outage record [15.1.A-D]; the build scripts and the pin are on branch `experiments_outages`. Publication times are in the source, so the timing is verified |
 | `morning_weather_gfs` | v1.1 | Arsen's build (his scripts on branch `experiments/gat-adaptation-results`, run for every zone): the NOAA GFS forecast of the run that starts at 00:00 UTC on D-1, per zone and hour, for all 45 zones (v1.0: ten zones, DE_LU, FR, ES, NL, PL, DK_1, EE, LV, LT, IE_SEM), May 2021 – Sep 2026: temperature, wind speed, radiation, and a wind and a solar estimate as fractions of capacity. Its doc is `README.txt` in the bucket folder; only the table and that file are pinned here |
 | `zone_nodes_hourly` | v1.0 | Sophie-An's base zone table, per (zone, hour): day-ahead price (target), price lags, load forecast, weather (+ lags), net import, JAO Core summaries, `split`; 45 zones, Jan 2016 – Sep 2026. Its 27 columns are part of `zone_features_hourly`, unchanged and in the same rows, so the code reads them from there; its doc, [datasets/zone_nodes_hourly_v1.0.md](datasets/zone_nodes_hourly_v1.0.md), describes them |
 | `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
