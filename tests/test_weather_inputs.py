@@ -8,8 +8,8 @@ are on branch experiments_windsolar. Here, with the stored table alone:
   1. samples.day_inputs returns the stored values of the best model's wind/solar and weather columns, with the has: flags
   2. a _lag24 wind and solar column is the stored plain column of 24 hours earlier
   3. on the 25-hour day the last slot of a _lag24 column takes the previous slot, not day D's own first hour
-  4. the input sets hold no outcome and no forecast of the delivery hour from ENTSO-E; the strict known-at-cutoff list
-     holds none of these columns; the cross-hour layer's list holds all of them
+  4. the best model's input set holds no outcome and no ENTSO-E forecast of the delivery hour; the strict
+     known-at-cutoff list holds none of these columns; the cross-hour layer's list holds all of them
 """
 import numpy as np
 import pandas as pd
@@ -68,11 +68,10 @@ def test_the_25_hour_day_does_not_read_day_d() -> None:
 
 
 def test_input_sets_and_cutoff_lists() -> None:
-    for name in ("own_asof+engineered+jao_lag24+ws_lag24", "own_asof+engineered+gfs", "own_asof+engineered+jao_lag24+gfs", BEST):
-        cols = F.day_d_columns(name)                                                   # raises on a day-D outcome
-        assert len(cols) == len(set(cols)), name
-        assert not set(cols) & set(F.WINDSOLAR), name                                  # no forecast of the delivery hour
-    best = set(F.day_d_columns(BEST))
+    cols = F.day_d_columns(BEST)                                                       # raises on a day-D outcome
+    assert len(cols) == len(set(cols))
+    assert not set(cols) & set(F.WINDSOLAR)                                            # no forecast of the delivery hour
+    best = set(cols)
     assert set(F.WINDSOLAR_LAG24 + F.WINDSOLAR_HAS_LAG24 + F.GFS + F.GFS_HAS) <= best
     assert not set(F.KNOWN_AT_CUTOFF) & set(STORED)
     assert set(F.WINDSOLAR_LAG24 + F.WINDSOLAR_HAS_LAG24 + F.GFS + F.GFS_HAS) <= set(F.ENGINEERED_AT_CUTOFF)

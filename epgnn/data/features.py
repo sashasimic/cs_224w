@@ -7,7 +7,7 @@ code asks for a feature set by name and never lists columns itself.
 import numpy as np
 import pandas as pd
 
-# ---- zone (node) columns of zone_nodes_hourly -------------------------------------------------------
+# ---- base columns of the zone table (the 27 columns of zone_nodes_hourly v1.0, tables.NODE_COLUMNS) ----
 CALENDAR = ["hour_local", "dow", "month"]
 # Known at gate closure for every hour of day D.
 OWN = ["price_lag24", "price_lag168", "load_fc",
@@ -19,16 +19,16 @@ OWN = ["price_lag24", "price_lag168", "load_fc",
 # (the dataset doc treats them as a stand-in for a weather forecast). Anything that passes information
 # between the hours of day D (the cross-hour layer in models/gat.py) may read only these columns.
 KNOWN_AT_CUTOFF = ["price_lag24", "price_lag168", "load_fc", "net_import_lag48"] + CALENDAR
-# Same-hour weather: observed, so only allowed as the "perfect forecast" ablation.
+# Same-hour weather: observed during day D, so never a day-D input (only in the history, up to the cutoff).
 WEATHER_PERFECT = ["temp_pw", "temp_anom", "wind_cf", "low_wind", "solar_cf"]
 # History columns a GRU may see for hours up to the cutoff (realised values are fine in the past).
 HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "temp_anom", "wind_cf", "solar_cf"]
 # Never an input for day D: outcomes of day D itself.
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
-# ---- engineered zone columns of zone_features_hourly (built by epgnn.pipeline on branch skl) --------
-# Same rows as zone_nodes_hourly plus 40 derived columns (52 from v1.1, 61 from v1.2, 70 from v1.3); samples.day_inputs fetches a column from there
-# when a feature set names one that the node table does not have.
+# ---- derived columns of the zone table (Sophie-An's epgnn.pipeline on branch skl, and later versions) ----
+# samples.day_inputs fetches a column from there (tables.engineered) when a feature set names one that is not a
+# base column.
 HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
 # Observed weather that is known at the cutoff for every hour of day D: the same clock hour one day back
 # where that hour was over by the cutoff, two days back otherwise. The cutoff-safe replacement of the
@@ -45,14 +45,11 @@ ENGINEERED = PRICE_CONTEXT + LOAD_SHAPE + ["heat_stress", "is_weekend"]
 # Exposure of a Core zone to the flow-based constraints: how many load it and how tight they are. NaN
 # outside Core and before June 2022, hence the has: column in the feature sets. The _lag24 versions
 # describe the domain of D-1 and are known at the cutoff; they are the constraint inputs of the best model.
-# The plain versions (the domain of day D) are columns of the table but no model on this branch reads them;
+# The plain versions (the domain of day D) are columns of the table but no model on main reads them;
 # the runs that did are on branch experiments_constraints.
 JAO_EXPOSURE = ["jao_n_exposed", "jao_min_ram_exposed", "jao_tightness",
                 "jao_amr_share_exposed", "jao_min_ram_grid_exposed", "jao_tightness_grid"]
 JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
-# Columns built from a 24-hour lag. On the 25-hour day of the autumn clock change their last slot would
-# read day D's own first hour; samples.day_inputs gives that slot the previous slot's value (and rebuilds
-# PRICE_D1, which is computed from the day's price_lag24 values, from the 24 slots that do read D-1).
 # Day-ahead wind and solar forecasts as shares of the load forecast: columns of zone_features_hourly from v1.1, computed
 # from the raw table entsoe_wind_solar_forecast (the code is on branch experiments_windsolar). The _lag24 columns, the
 # forecast for the same hour of D-1 (due on the evening of D-2), are inputs of the best model. The plain columns, the
@@ -69,6 +66,9 @@ WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"
 GFS = ["gfs_temp", "gfs_wind_cf", "gfs_solar_cf", "gfs_solar_share", "gfs_wind_share", "gfs_residual_rel",
        "gfs_res_share_wk_change", "gfs_nb_res_share", "gfs_europe_res_share"]
 GFS_HAS = [HAS + "gfs_wind_cf"]                                            # 1 where the zone has GFS data at that hour
+# Columns built from a 24-hour lag. On the 25-hour day of the autumn clock change their last slot would
+# read day D's own first hour; samples.day_inputs gives that slot the previous slot's value (and rebuilds
+# PRICE_D1, which is computed from the day's price_lag24 values, from the 24 slots that do read D-1).
 LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
                  "nb_price_lag24"] + JAO_EXPOSURE_LAG24 + WINDSOLAR_LAG24
 # Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
@@ -77,30 +77,17 @@ ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + 
                         + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24
                         + GFS + GFS_HAS)
 
+# The feature sets of the runs on main. The sets of the steps toward the best model (cutoff-safe weather, engineered
+# columns, constraint summaries) are on branch experiments_misc_explorations, and those of its ablations (without the
+# morning weather, without the wind and solar forecast) on branch experiments_bestmodel_ablations.
 FEATURE_SETS: dict[str, list[str]] = {
-    "calendar": CALENDAR,
+    # the baselines: lagged prices, load forecast, yesterday's weather, flows two days back, calendar
     "own": OWN,
-    "own+weather_perfect": OWN + WEATHER_PERFECT,
-    "own_asof": OWN_ASOF,
-    "own_asof+engineered": OWN_ASOF + ENGINEERED,
-    "own_asof+engineered+jao_lag24": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]],
-    # the wind and solar forecast of one day earlier, with the six constraint summaries of D-1
-    "own_asof+engineered+jao_lag24+ws_lag24": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                                               + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24),
-    # the morning weather forecast: alone, with the constraint summaries, and with the safe ENTSO-E wind and solar forecast
-    # of one day earlier on top
-    "own_asof+engineered+gfs": OWN_ASOF + ENGINEERED + GFS + GFS_HAS,
-    "own_asof+engineered+jao_lag24+gfs": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]] + GFS + GFS_HAS,
+    # the best model (ZoneGAT): cutoff-safe weather, engineered price and load columns, the constraint summaries of
+    # D-1, the ENTSO-E wind and solar forecast for D-1 and the morning weather forecast for day D (GFS run of D-1)
     "own_asof+engineered+jao_lag24+ws_lag24+gfs": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
                                                    + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + GFS + GFS_HAS),
 }
-
-# ---- edge columns of zone_edges_hourly --------------------------------------------------------------
-EDGE_OUTCOMES = ["flow_phys", "flow_sched"]
-# Link columns known at the cutoff for every hour of day D: flows observed two and seven days back, and the
-# exchange scheduled for the same hour of D-1 (a result of the D-2 auction). The link capacity (JAO's maxbex)
-# is a column of the table too; the runs that used it are on branch experiments_constraints.
-EDGE_KNOWN_AT_CUTOFF = ["flow_phys_lag48", "flow_phys_lag168", "flow_sched_lag24"]
 
 
 def day_d_columns(feature_set: str) -> list[str]:

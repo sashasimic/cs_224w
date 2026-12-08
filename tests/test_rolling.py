@@ -1,4 +1,4 @@
-"""Monthly fine-tuning (epgnn.rolling): the schedule never trains on the month it is about to forecast, and
+"""Monthly fine-tuning (epgnn.training.rolling): the schedule never trains on the month it is about to forecast, and
 the roll forecasts with the weights it has at that point."""
 from datetime import date, timedelta
 
@@ -7,7 +7,7 @@ import pytest
 import torch
 from torch import nn
 
-from epgnn import rolling as R
+from epgnn.training import rolling as R
 
 
 def _days(first: str, n: int) -> list[str]:

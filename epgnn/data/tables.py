@@ -3,6 +3,8 @@
 The zone table is zone_features_hourly: one row per (zone, hour). It carries the 27 columns of zone_nodes_hourly v1.0
 (Sophie-An's base table: prices, load forecast, weather, flows, calendar) unchanged, in the same rows, plus the
 derived inputs. nodes() returns the base columns and engineered() any of the others, in the same row order.
+Of zone_edges_hourly only the interconnector list is read (edge_pairs): the links of the zone graph and the
+pairs of the spread loss and scores.
 """
 from functools import lru_cache
 from pathlib import Path
@@ -46,17 +48,13 @@ def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
 
 
 @lru_cache(maxsize=1)
-def edges() -> pd.DataFrame:
-    """zone_edges_hourly: one row per (from_zone, to_zone, hour)."""
-    return pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"))
-
-
-@lru_cache(maxsize=1)
 def edge_pairs() -> pd.DataFrame:
-    """The directed interconnector list: distinct (from_zone, to_zone)."""
-    return edges()[["from_zone", "to_zone"]].drop_duplicates().reset_index(drop=True)
+    """The directed interconnector list: distinct (from_zone, to_zone) of zone_edges_hourly, in table order."""
+    e = pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"), columns=["from_zone", "to_zone"])
+    return e.drop_duplicates().reset_index(drop=True)
 
 
 @lru_cache(maxsize=1)
 def zones() -> list[str]:
+    """Every zone of the zone table, sorted: the zone order of all model tensors."""
     return sorted(nodes().zone.unique())

@@ -5,8 +5,9 @@
 returning, for every eval split, predicted prices in EUR/MWh shaped like Samples.y (n, H).
 The runner (epgnn.run) builds the Samples, scores against weekly persistence and writes results/.
 
-persistence  checkpoint 1a   price one week earlier
-xgb          checkpoints 1b, 2   gradient boosting per zone, feature set from the config
-gat          checkpoint 3    GRU + GATv2 on the zone graph (the best model is one of its configurations)
-encoders     the GRU history encoder of gat
+persistence  checkpoint 1a       price one week earlier
+xgb          checkpoints 1b, 2  gradient boosting per zone, feature set from the config
+gru_mlp      checkpoint 2.5     GRU + MLP per zone, no graph
+gat          checkpoint 3       ZoneGAT: GRU + GATv2 on the zone graph (the best model is one of its configurations)
+encoders     the GRU history encoder of gru_mlp and gat
 """

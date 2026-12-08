@@ -1,5 +1,5 @@
 {
-  "_comment": "Chronological split by delivery day (Brussels time), inclusive. Tables are kept whole; loaders filter by date via epgnn.splits. pretrain = ENTSO-E + weather only (CWE era); train/val/test = Core constraints available.",
+  "_comment": "Chronological split by delivery day (Brussels time), inclusive. Tables are kept whole; loaders filter by date via epgnn.data.splits. pretrain = ENTSO-E + weather only (CWE era); train/val/test = Core constraints available.",
   "splits": {
     "pretrain": ["2016-01-01", "2022-06-08"],
     "train":    ["2022-06-09", "2024-03-31"],

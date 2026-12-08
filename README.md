@@ -22,26 +22,33 @@ cs_224w/
 │   ├── splits.json          # the chronological split: pretrain / train / val / test by delivery day
 │   └── experiments/         # one YAML per run (baseline_*, zonegat_seed*_fit, zonegat_seed*_finetuned); results/<name>.json is its output
 ├── epgnn/                   # the package ("electricity price GNN")
+│   ├── run.py               # entry point: python -m epgnn.run configs/experiments/<name>.yaml
 │   ├── paths.py             # dataset_path(name, file): resolves datasets/<stem>_<version>.<ext>
-│   ├── splits.py            # reads configs/splits.json; split_of(delivery_day)
 │   ├── data/                # shared data layer: every model reads through here
 │   │   ├── tables.py        #   load the pinned tables, cached
+│   │   ├── splits.py        #   the chronological split of configs/splits.json
 │   │   ├── features.py      #   named feature sets + the gate-closure rule (what day D may see)
-│   │   ├── samples.py       #   (zone, day) samples: 168 h history to the cutoff, day-D inputs, 24 targets + mask
+│   │   ├── samples.py       #   (zone, day) samples: 168 h history to the cutoff, day-D inputs, 25 target slots + mask
 │   │   ├── scaling.py       #   asinh / residual-vs-last-week target, train-only z-scores
-│   │   └── graph.py         #   zone graph, link features, Laplacian positions
+│   │   ├── graph.py         #   zone graph over the interconnectors and its shuffled control
+│   │   └── tensors.py       #   arrays and day-major tensors of the torch models (gru_mlp, gat)
 │   ├── models/              # one module per model family, same run(cfg, fit_splits, eval_splits) interface
-│   │   ├── persistence.py   #   1a  (done)
-│   │   ├── gru_mlp.py       #   2.5 GRU + MLP, no graph (done)
-│   │   ├── xgb.py           #   1b, 2
-│   │   ├── encoders.py      #   HistoryGRU of gat
-│   │   └── gat.py           #   3; the best model is one of its configurations
-│   ├── train.py             # masked + spread loss, training loop for the torch models
-│   ├── metrics.py           # MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices
-│   ├── run.py               # python -m epgnn.run configs/experiments/<name>.yaml
-│   └── rolling.py           # monthly fine-tuning over the eval period (config key rolling of the gat model)
+│   │   ├── persistence.py   #   1a   weekly persistence
+│   │   ├── xgb.py           #   1b, 2  XGBoost per zone, without and with neighbour features
+│   │   ├── gru_mlp.py       #   2.5  GRU + MLP, no graph
+│   │   ├── gat.py           #   3    ZoneGAT (GRU + GATv2); the best model is one of its configurations
+│   │   └── encoders.py      #        the GRU history encoder of gru_mlp and gat
+│   ├── training/            # training of the torch models
+│   │   ├── loss.py          #   masked L1 + spread term
+│   │   ├── loop.py          #   day batches, fit with early stopping, predict
+│   │   └── rolling.py       #   monthly fine-tuning over the eval period (config key rolling of the gat model)
+│   └── evaluation/
+│       └── metrics.py       #   MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices; every run scored the same way
+├── tests/                   # pytest: no input from after the cutoff, graph controls, monthly fine-tuning schedule
 ├── scripts/                 # run by hand; nothing here is model code
-│   └── datasets.py          #   pull / push / status / clean for versioned datasets
+│   ├── datasets.py          #   pull / push / status / clean for versioned datasets
+│   ├── audit_destroy_future.py  # leak audit: overwrite everything after the cutoff with junk, count changed inputs
+│   └── audit_price_fills.py #   where the gap-filled price lags come from (past or future)
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
 ├── runs/                    # predictions and checkpoints per run (gitignored)
 ├── datasets/                # pulled from GCS: data files AND their docs,
@@ -95,7 +102,7 @@ python -m epgnn.run configs/experiments/baseline_persistence.yaml
 
 Rules that keep the three model families comparable:
 
-- **Same samples, same score.** `epgnn/data/samples.py` defines the (zone, delivery day) samples per split and the targets; `epgnn/metrics.py` scores every run against weekly persistence on exactly those hours. Model code never builds its own test set.
+- **Same samples, same score.** `epgnn/data/samples.py` defines the (zone, delivery day) samples per split and the targets; `epgnn/evaluation/metrics.py` scores every run against weekly persistence on exactly those hours. Model code never builds its own test set.
 - **Leakage rule lives in one file.** `epgnn/data/features.py` lists which columns day D may see (lags, load forecast, calendar, JAO domain) and which are outcomes. Models ask for a feature set by name.
 - **Cutoff.** History windows end at D-1 10:00 UTC (noon CEST); day-D inputs are only the columns allowed by the feature set.
 - **Results are files.** `results/<run>.json` records metrics by split and slice, the config, the pinned dataset versions and the commit; report tables are generated from that folder.
@@ -142,7 +149,7 @@ Moved to branch `experiments_tschora`, with its configs and results; the retrain
 
 ### Monthly fine-tuning (not a checkpoint)
 
-How the best model is kept current: it is kept and trained a little further every month, instead of being rebuilt. This is the method of `rolling` in `epgnn/models/gat_scope.py` on branch `skl` (Sophie-An's); `epgnn/rolling.py` implements it here, and a config switches it on with `rolling:`.
+How the best model is kept current: it is kept and trained a little further every month, instead of being rebuilt. This is the method of `rolling` in `epgnn/models/gat_scope.py` on branch `skl` (Sophie-An's); `epgnn/training/rolling.py` implements it here, and a config switches it on with `rolling:`.
 
 - **The roll.** Validation and test are forecast one calendar month at a time, 30 months in all. Before each month but the first, the same weights are trained further on the 730 days that end the day before the month, at a learning rate of 0.0001, with one Adam optimiser kept across months: 2 passes over that window in Sophie-An's settings, 8 in the best model (see its subsection). There is no early stopping and no held-out data inside the roll; the inputs keep the scaling of the initial fit.
 - **The start.** `init_from: <run>` loads that run's saved weights instead of fitting again, and the run checks that the loaded model reproduces that run's forecasts. The forecasts of the model before any update are saved as `runs/<name>/pred_<split>_static.npy`.
@@ -320,7 +327,7 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 | `zone_edges_hourly` | v1.0 | per (from, to, hour): physical flow + lags, JAO `maxbex` / scheduled flow, `split`; 180 directed interconnectors | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 | `zone_features_hourly` | v1.4 | per (zone, hour): the 27 columns of `zone_nodes_hourly` (unchanged, same rows) plus 70 engineered columns: cutoff-safe weather (`*_asof`), yesterday's price statistics, load-forecast shape, heat stress, each Core zone's exposure to the flow-based constraints (`jao_*`), from v1.1 the day-ahead wind and solar forecasts as shares of the load forecast (`ws_*`; publication time unverified for the same-day columns), from v1.2 the generation capacity that is out as announced by the cutoff (`outage_*`), and from v1.3 the morning weather forecast (`gfs_*`: ten zones in v1.3, all 45 zones in v1.4) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
 
-`zone_edges_hourly` is Sophie-An's zone-edge table and `zone_features_hourly` comes from her feature pipeline (`epgnn.pipeline` on branch `skl`). `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1), nine generation-outage columns (v1.2) and nine morning-weather columns (ten zones in v1.3, all 45 in v1.4); branch `skl` still pins v1.0. The code that computed those columns, with the raw tables it reads, is on branch `experiments_windsolar` (wind, solar and weather) and branch `experiments_outages` (outages): `main` reads the stored columns and pins only `zone_features_hourly` and `zone_edges_hourly`. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. The constraint tables of her pipeline (`constraints_hourly`, `constraint_catalog`) are pinned on branch `experiments_constraints`, which reads them. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
+`zone_edges_hourly` is Sophie-An's zone-edge table and `zone_features_hourly` comes from her feature pipeline (`epgnn.pipeline` on branch `skl`). `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1), nine generation-outage columns (v1.2) and nine morning-weather columns (ten zones in v1.3, all 45 in v1.4); branch `skl` still pins v1.0. The code that computed those columns, with the raw tables it reads, is on branch `experiments_windsolar` (wind, solar and weather) and branch `experiments_outages` (outages): `main` reads the stored columns and pins only `zone_features_hourly` and `zone_edges_hourly`. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. The constraint tables of her pipeline (`constraints_hourly`, `constraint_catalog`) are pinned on branch `experiments_constraints`, which reads them. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/data/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
 
 **Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
 

@@ -23,14 +23,36 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from epgnn import metrics
+from epgnn.evaluation import metrics
 from epgnn.data import samples as S
 from epgnn.models import persistence
 from epgnn.paths import ROOT, manifest
 
+# Config options whose code left main with their runs: {key: (value that means off, branch that has the code)}.
+MOVED = {
+    "zone_pe": (0, "experiments_misc_explorations"),
+    "time_encoding": ("raw", "experiments_misc_explorations"),
+    "edge_feats": ("none", "experiments_misc_explorations"),
+    "message": ("gat", "experiments_misc_explorations"),
+    "constraints": (False, "experiments_constraints"),
+    "edge_capacity": ("none", "experiments_constraints"),
+    "pe_signs": ("random", "experiments_architecture"),
+    "post_mixer": ("none", "experiments_architecture"),
+    "global_node": ("none", "experiments_architecture"),
+    "zone_head": ("none", "experiments_architecture"),
+}
+
+
+def check_moved(cfg: dict) -> None:
+    """Raise when the config switches on an option whose code is on an experiment branch, instead of ignoring it."""
+    for key, (off, branch) in MOVED.items():
+        if key in cfg and cfg[key] not in (off, None):
+            raise ValueError(f"config key {key}: {cfg[key]!r} is not on main; its code and runs are on branch {branch}")
+
 
 def main(path: str) -> dict:
     cfg = yaml.safe_load(Path(path).read_text())
+    check_moved(cfg)
     name = cfg.get("name") or Path(path).stem
     cfg["name"] = name
     model = importlib.import_module(f"epgnn.models.{cfg['model']}")

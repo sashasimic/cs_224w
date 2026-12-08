@@ -1,6 +1,6 @@
 """Monthly fine-tuning over the evaluation period ("rolling"): the model is kept and updated, never rebuilt.
 
-The method of `rolling` in epgnn/models/gat_scope.py on branch skl, for the models of this branch. After the
+Sophie-An's method (`rolling` in epgnn/models/gat_scope.py on her branch skl), for the models here. After the
 normal fit, the evaluation days (all eval splits together, in date order) are taken one calendar month at a
 time: the month is forecast with the current weights, and before the next month the same weights are trained
 a little further on the `window_days` days that end the day before that month. Every price in that window is
@@ -27,7 +27,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from epgnn import train as T
+from epgnn.training import loop as T
 
 DEFAULTS = {"window_days": 730, "epochs": 2, "lr": 1e-4, "start": "continue"}
 
@@ -71,7 +71,7 @@ def schedule(days: list[str], eval_idx: np.ndarray, last_fit: int, window_days: 
 
 class Gather:
     """Day batches of a subset of days, taken from day-major tensors without copying the subset first.
-    Same interface and shuffling as epgnn.train.DayBatches."""
+    Same interface and shuffling as epgnn.training.loop.DayBatches."""
 
     def __init__(self, tensors: dict[str, torch.Tensor], idx: np.ndarray, batch_days: int, shuffle: bool, seed: int = 0) -> None:
         self.t, self.idx, self.b, self.shuffle = tensors, np.asarray(idx), batch_days, shuffle
@@ -113,7 +113,7 @@ def roll(model: nn.Module, tensors: dict[str, torch.Tensor], days: list[str], ev
                 opt = torch.optim.Adam(model.parameters(), lr=r["lr"], weight_decay=r["weight_decay"])
             b = Gather(tensors, ft, batch_days, shuffle=True, seed=cfg.get("seed", 0) * 1000 + k)
             for _ in range(r["epochs"]):
-                losses.append(T._epoch(model, b, dev, ex, cfg, opt))
+                losses.append(T.run_epoch(model, b, dev, ex, cfg, opt))
         p = T.predict(model, Gather(tensors, pdays, batch_days, shuffle=False), extra, cfg.get("device"))
         if pred is None:
             pred = np.full((len(days), *p.shape[1:]), np.nan, dtype="float32")

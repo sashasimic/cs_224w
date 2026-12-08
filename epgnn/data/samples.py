@@ -12,7 +12,7 @@ import pandas as pd
 
 from epgnn.data import features as F
 from epgnn.data import tables
-from epgnn.splits import splits
+from epgnn.data.splits import splits
 
 H = 25                       # slots per delivery day (DST days have 23 or 25 hours)
 CUTOFF_UTC = 10              # D-1 10:00 UTC = noon CEST / 11:00 CET, the day-ahead gate closure

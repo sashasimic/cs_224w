@@ -1,4 +1,4 @@
-"""The GRU history encoder of gat (checkpoint 3).
+"""The GRU history encoder shared by gru_mlp (checkpoint 2.5) and gat (checkpoint 3).
 
 HistoryGRU(n_in, hidden) : (batch, window, n_in) -> (batch, hidden)
 """

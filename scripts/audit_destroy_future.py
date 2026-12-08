@@ -2,9 +2,9 @@
 rebuild the model inputs for D0 and count what changed. Run from the repo root with PYTHONPATH=."""
 import numpy as np, pandas as pd, torch
 from epgnn.data import features as F, samples as S, tables, graph as G
-from epgnn.models import gru_mlp as M
+from epgnn.data import tensors as TS
 from epgnn.models.gat import ZoneGAT
-from epgnn.splits import splits
+from epgnn.data.splits import splits
 
 FULL = tables.nodes(); ZONES = sorted(FULL.zone.unique()); H = pd.Timedelta(hours=1)
 REAL = ["net_import", "temp_pw", "temp_anom", "wind_cf", "low_wind", "solar_cf"]
@@ -41,7 +41,7 @@ def inputs(table, day):
     x = S.day_inputs(s, OWN)
     keys = pd.MultiIndex.from_arrays([np.repeat(s.zone, S.H)[s.hours.ravel() >= 0], pd.to_datetime(s.hours.ravel()[s.hours.ravel() >= 0], utc=True)])
     unguarded = np.full(s.hours.size, np.nan, "float32"); unguarded[s.hours.ravel() >= 0] = table.set_index(["zone", "ts_utc"]).price_lag24.reindex(keys).to_numpy("float32")
-    return {"hist": S.history(s, F.HISTORY, 336), "xday": x, "base": M._base(s), "unguarded_lag24": unguarded.reshape(len(s), S.H)}, s
+    return {"hist": S.history(s, F.HISTORY, 336), "xday": x, "base": TS.base_price(s), "unguarded_lag24": unguarded.reshape(len(s), S.H)}, s
 
 def changed(a, b):
     return ~((a == b) | (np.isnan(a) & np.isnan(b)))

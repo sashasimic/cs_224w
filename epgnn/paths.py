@@ -20,10 +20,6 @@ def manifest() -> dict:
     return json.loads(MANIFEST.read_text())
 
 
-def dataset_version(name: str) -> str:
-    return manifest()["datasets"][name]["version"]
-
-
 def dataset_path(name: str, filename: str) -> Path:
     """Local path of one file of a dataset, at the manifest's version."""
     ds = manifest()["datasets"][name]

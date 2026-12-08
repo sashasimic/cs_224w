@@ -1,15 +1,15 @@
 """Training loop shared by the torch models (gru_mlp, gat).
 
 Data layout: a "day batch" holds every zone of B delivery days, so tensors are (B, Z, ...) and the spread
-term and the per-day graph (for the GNNs) can be formed inside the batch:
+term and the per-day graph (for the GNN) can be formed inside the batch:
     hist   (B, Z, W, n_hist)   z-scored history windows
     xday   (B, Z, H, n_day)    z-scored day-D inputs per hour slot
     target (B, Z, H)           residual target (epgnn.data.scaling)
     mask   (B, Z, H)           True where the hour exists, has a price and a finite target
+The tensors are built by epgnn.data.tensors.
 
-A model is any nn.Module with forward(hist, xday, extra) -> (B, Z, H). `extra` is a dict the model may
-ignore (the GNNs put edge_index / edge features there). A model with `needs_batch = True` is called as
-forward(hist, xday, extra, batch) and can read other per-day tensors, such as the hour index `hidx` (B, H).
+A model is any nn.Module with forward(hist, xday, extra) -> (B, Z, H). `extra` is a dict of tensors shared by
+all batches: the spread pairs of the loss, and for the GNN the zone graph.
 """
 import copy
 import time
@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from epgnn.paths import ROOT
+from epgnn.training.loss import masked_loss
 
 
 def device(name: str | None = None) -> torch.device:
@@ -29,21 +30,6 @@ def device(name: str | None = None) -> torch.device:
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-
-def masked_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor,
-                spread_pairs: torch.Tensor | None = None, spread_weight: float = 0.0) -> torch.Tensor:
-    """L1 on valid hours, plus `spread_weight` x L1 on the difference between the two zones of each
-    interconnected pair (spread_pairs: (2, P) zone indices), so the model is also judged on spreads."""
-    m = mask.float()
-    err = (pred - target).abs()
-    loss = (err * m).sum() / m.sum().clamp(min=1)
-    if spread_pairs is not None and spread_weight > 0:
-        a, b = spread_pairs
-        mm = m[:, a] * m[:, b]
-        sp = ((pred[:, a] - pred[:, b]) - (target[:, a] - target[:, b])).abs()
-        loss = loss + spread_weight * (sp * mm).sum() / mm.sum().clamp(min=1)
-    return loss
 
 
 class DayBatches:
@@ -66,8 +52,9 @@ class DayBatches:
         return (self.n + self.b - 1) // self.b
 
 
-def _epoch(model: nn.Module, batches: DayBatches, dev: torch.device, extra: dict, cfg: dict,
-           opt: torch.optim.Optimizer | None) -> float:
+def run_epoch(model: nn.Module, batches: DayBatches, dev: torch.device, extra: dict, cfg: dict,
+              opt: torch.optim.Optimizer | None) -> float:
+    """One pass over `batches`: trains when an optimiser is given, else only evaluates. Returns the mean loss per day."""
     train = opt is not None
     model.train(train)
     pairs = extra.get("spread_pairs")
@@ -75,7 +62,7 @@ def _epoch(model: nn.Module, batches: DayBatches, dev: torch.device, extra: dict
     with torch.set_grad_enabled(train):
         for b in batches:
             b = {k: v.to(dev) for k, v in b.items()}
-            pred = model(b["hist"], b["xday"], extra, b) if getattr(model, "needs_batch", False) else model(b["hist"], b["xday"], extra)
+            pred = model(b["hist"], b["xday"], extra)
             loss = masked_loss(pred, b["target"], b["mask"], pairs, cfg.get("spread_weight", 0.0))
             if opt is not None:
                 opt.zero_grad()
@@ -100,8 +87,8 @@ def fit(model: nn.Module, train_b: DayBatches, val_b: DayBatches | None, cfg: di
     best, best_state, bad, hist = float("inf"), copy.deepcopy(model.state_dict()), 0, []
     for ep in range(cfg.get("epochs", 50)):
         t0 = time.time()
-        tr = _epoch(model, train_b, dev, extra, cfg, opt)
-        va = _epoch(model, val_b, dev, extra, cfg, None) if val_b is not None else tr
+        tr = run_epoch(model, train_b, dev, extra, cfg, opt)
+        va = run_epoch(model, val_b, dev, extra, cfg, None) if val_b is not None else tr
         hist.append({"epoch": ep + 1, "train": tr, "val": va, "seconds": round(time.time() - t0, 1)})
         print(f"  epoch {ep + 1:3d}  train {tr:.4f}  val {va:.4f}  ({time.time() - t0:.0f}s)", flush=True)
         if va < best - 1e-5:
@@ -118,6 +105,7 @@ def fit(model: nn.Module, train_b: DayBatches, val_b: DayBatches | None, cfg: di
 
 
 def predict(model: nn.Module, batches: DayBatches, extra: dict, dev_name: str | None = None) -> np.ndarray:
+    """Model output for every batch, concatenated along the day axis: (days, Z, H) residual target."""
     dev = device(dev_name)
     model.to(dev).eval()
     extra = {k: (v.to(dev) if isinstance(v, torch.Tensor) else v) for k, v in extra.items()}
@@ -125,10 +113,10 @@ def predict(model: nn.Module, batches: DayBatches, extra: dict, dev_name: str | 
     with torch.no_grad():
         for b in batches:
             b = {k: v.to(dev) for k, v in b.items()}
-            pred = model(b["hist"], b["xday"], extra, b) if getattr(model, "needs_batch", False) else model(b["hist"], b["xday"], extra)
-            out.append(pred.cpu().numpy())
+            out.append(model(b["hist"], b["xday"], extra).cpu().numpy())
     return np.concatenate(out)
 
 
 def run_dir(name: str) -> Path:
+    """runs/<name>: predictions and weights of a run (gitignored)."""
     return ROOT / "runs" / name

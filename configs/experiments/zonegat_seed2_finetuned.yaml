@@ -1,4 +1,4 @@
-# ZoneGAT, seed 2, fine-tuned every month (epgnn.rolling, Sophie-An's method): before each month of
+# ZoneGAT, seed 2, fine-tuned every month (epgnn.training.rolling, Sophie-An's method): before each month of
 # validation and test, 8 passes at learning rate 0.0001 over the 730 days before it, starting from the weights
 # of zonegat_seed2_fit. (Formerly c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2_rolling_e8.)
 model: gat

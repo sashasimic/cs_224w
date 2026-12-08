@@ -19,7 +19,7 @@ from epgnn.data import tables
 
 ZONES = ["FR", "DE_LU", "PL", "ES"]
 SPLIT = "val"            # Apr 2024 - Mar 2025: holds the 25-hour day 2024-10-27 and the 23-hour day 2025-03-30
-ALL = F.FEATURE_SETS["own_asof+engineered+jao_lag24"] + F.JAO_EXPOSURE + [F.HAS + F.JAO_EXPOSURE[0]]
+ALL = F.OWN_ASOF + F.ENGINEERED + F.JAO_EXPOSURE_LAG24 + [F.HAS + F.JAO_EXPOSURE_LAG24[0]] + F.JAO_EXPOSURE + [F.HAS + F.JAO_EXPOSURE[0]]
 H1 = S.HOUR_NS
 
 
@@ -113,5 +113,5 @@ def test_cross_hour_list_is_clean() -> None:
     readable = F.KNOWN_AT_CUTOFF + F.ENGINEERED_AT_CUTOFF
     unsafe = set(F.OUTCOMES) | set(F.WEATHER_PERFECT) | {c for c in F.OWN if c.endswith("_lag24") and not c.startswith("price")}
     assert not unsafe & set(readable)
-    for name in ("own_asof", "own_asof+engineered", "own_asof+engineered+jao_lag24"):
-        assert set(F.day_d_columns(name)) <= set(readable), name            # with mixer_inputs: all it reads every column
+    best = F.day_d_columns("own_asof+engineered+jao_lag24+ws_lag24+gfs")
+    assert set(best) <= set(readable)                                       # with mixer_inputs: all it reads every column
