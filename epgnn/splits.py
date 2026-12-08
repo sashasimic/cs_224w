@@ -27,7 +27,7 @@ def override(dates: dict | None, days: dict | None = None) -> dict[str, list[str
     on another period than the project's (config key split_dates, applied by epgnn.run), e.g. to repeat a
     paper's train / validation / test years. configs/splits.json is not touched; None or {} clears it.
     `days` makes a split an explicit set of delivery days, which need not be consecutive: {name: [day, ...]}
-    (epgnn.recalibrate uses it for validation days drawn at random from a window).
+    (the retraining code on branch experiments_tschora uses it for validation days drawn at random from a window).
     Returns the ranges as strings, the form that goes into the results file."""
     _OVERRIDE.clear()
     _DAYS.clear()

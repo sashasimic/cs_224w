@@ -40,7 +40,6 @@ cs_224w/
 │   ├── train.py             # masked + spread loss, training loop for the torch models
 │   ├── metrics.py           # MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices
 │   ├── run.py               # python -m epgnn.run configs/experiments/<name>.yaml
-│   ├── recalibrate.py       # python -m epgnn.recalibrate <config>: walk-forward refits, a new model per block of days
 │   └── rolling.py           # monthly fine-tuning over the eval period (config key rolling of the gat model)
 ├── scripts/
 │   └── datasets/            # dataset tools, run by hand; nothing here is model code
@@ -156,69 +155,20 @@ Moved to branch `experiments_architecture`, with the per-zone head code and the 
 
 ### The Tschora et al. 2023 benchmark: their zones, years and retraining (not a checkpoint)
 
-Moved to branch `experiments_tschora`, with its configs and results; the retraining code, `epgnn/recalibrate.py`, stays on `main` because the next subsection uses it. The runs put our model on the zones, years and retraining protocol of the closest published work: Tschora, Pierre, Plantevit and Robardet, "Forecasting Electricity Prices: an Optimize then Predict-based approach" (IDA 2023), a graph network on 35 European zones with a test MAE of 10.14 to 10.23 EUR/MWh on 2020-2021, each 30-day block forecast by a model rebuilt on the 1,440 days before it (read from their code, github.com/Leonardbcm/OPALE). Our engineered-features model `c3_gat_hourmix_feat_e50`, with no setting searched on their data, scored **9.82** on their 33 target zones (weekly persistence: 16.23). With the links off it scored 9.97 (+0.15 [+0.03, +0.28], paired bootstrap over calendar weeks), and on all 45 zones 9.77. Read it as on par with their graph network, not a win: one seed, and the inputs differ in both directions (they feed next-day renewable and generation forecasts and transfer capacities, we feed a week of history and weather known at the cutoff).
+Moved to branch `experiments_tschora`, with its configs and results; the retraining code, `epgnn/recalibrate.py`, is on that branch too. The runs put our model on the zones, years and retraining protocol of the closest published work: Tschora, Pierre, Plantevit and Robardet, "Forecasting Electricity Prices: an Optimize then Predict-based approach" (IDA 2023), a graph network on 35 European zones with a test MAE of 10.14 to 10.23 EUR/MWh on 2020-2021, each 30-day block forecast by a model rebuilt on the 1,440 days before it (read from their code, github.com/Leonardbcm/OPALE). Our engineered-features model `c3_gat_hourmix_feat_e50`, with no setting searched on their data, scored **9.82** on their 33 target zones (weekly persistence: 16.23). With the links off it scored 9.97 (+0.15 [+0.03, +0.28], paired bootstrap over calendar weeks), and on all 45 zones 9.77. Read it as on par with their graph network, not a win: one seed, and the inputs differ in both directions (they feed next-day renewable and generation forecasts and transfer capacities, we feed a week of history and weather known at the cutoff).
 
-### Retraining on our own test period (not a checkpoint)
+### Monthly fine-tuning (not a checkpoint)
 
-The retraining scheme of the Tschora benchmark (previous subsection), applied to the best model on our own test period. `c3_gat_hourmix_feat_jao24` is unchanged: all 45 zones, the same layers and inputs, the constraint columns included. Only the training protocol differs: the test period is forecast in blocks, each by a model built from scratch on the 1,440 days before it, with 365 of those days held out at random to stop training (`epgnn.recalibrate`). The settings were fixed before the runs: the 30-epoch cap of the `tschora23_*` runs, seed 0, nothing tuned on the test period.
+How the best model is kept current: it is kept and trained a little further every month, instead of being rebuilt. This is the method of `rolling` in `epgnn/models/gat_scope.py` on branch `skl` (Sophie-An's); `epgnn/rolling.py` implements it here, and a config switches it on with `rolling:`.
 
-| Config | What it is | Test MAE | Test MAE, Core | Test spread MAE |
-|---|---|---|---|---|
-| `c3_gat_hourmix_feat_jao24` | the best model, fit once on 2016 to March 2024 (from above) | 17.80 | 19.30 | 14.19 |
-| `c3_gat_hourmix_feat_jao24_seed1` (branch `experiments_architecture`) | the same, seed 1 | 17.71 | 19.39 | 14.01 |
-| `c3_gat_hourmix_feat_jao24_refit_once` | one model, built on the 1,440 days before the test period and never replaced | 17.94 | 19.02 | 14.22 |
-| `c3_gat_hourmix_feat_jao24_refit30` | a new model every 30 days, 19 in all | **17.41** | **18.56** | **13.84** |
-
-45 zones, 565,320 zone-hours. Differences in test MAE, with a 95% interval from a paired bootstrap over calendar weeks (2,000 resamples of the saved predictions). Negative is better.
-
-| Difference | Whole test period | Before Oct 2025 | From Oct 2025 |
-|---|---|---|---|
-| `refit30` - fit once | -0.39 [-0.62, -0.14] | -0.43 [-0.72, -0.14] | -0.36 [-0.69, -0.04] |
-| `refit30` - fit once, seed 1 | -0.30 [-0.51, -0.11] | -0.18 [-0.42, +0.06] | -0.36 [-0.65, -0.10] |
-| `refit_once` - fit once | +0.14 [-0.07, +0.35] | -0.16 [-0.42, +0.10] | +0.29 [+0.03, +0.56] |
-| `refit30` - `refit_once` | -0.53 [-0.73, -0.34] | -0.27 [-0.56, +0.00] | -0.66 [-0.93, -0.40] |
-
-Result: refitting every 30 days helps, by a modest amount.
-
-- **Size.** 0.39 below the fit-once model (0.30 below its second seed), with intervals that exclude zero; 0.74 on the Core zones [-1.16, -0.36] and 0.35 on the spread MAE [-0.48, -0.23]. The gain is about the size of the 0.3 a single run moves with its stopping point, and `refit30` is one seed.
-- **Where it comes from.** From replacing the model every 30 days: `refit30` and `refit_once` are trained the same way, and the difference between them is 0.53, growing with the distance from the single model's training data (0.27 before October 2025, 0.66 after). One model on the last 1,440 days is level with the model fitted on eight years, and worse from October 2025, but that pair differs in more than the years it sees: `refit_once` has 1,075 fit days against 3,013 and about 2,000 update steps against about 9,300. So it does not show that newer data alone is no help.
-- **By block.** `refit30` is ahead of the fit-once model in 15 of the 19 blocks: all seven up to late October 2025, behind by 0.15 to 0.82 in the four blocks from 28 October 2025 to 24 February 2026, and ahead again in the last eight, by 0.06 to 1.71.
-
-Read these numbers on test MAE only: under this protocol the validation year (April 2024 to March 2025) lies inside the training windows, so there is no validation score to set next to the tables above. The `seconds` in the two results files are not a measure of cost: the workers ran at three quarters of full speed and the machine slept twice.
-
-### Monthly fine-tuning of the best model (not a checkpoint)
-
-The other way to keep a model current: keep it and train it a little further every month, instead of building a new one. This is the method of `rolling` in `epgnn/models/gat_scope.py` on branch `skl` (Sophie-An's), with its settings, applied to the best model. `epgnn/rolling.py` implements it for the models of this branch; a config switches it on with `rolling:`.
-
-- **The roll.** Validation and test are forecast one calendar month at a time, 30 months in all. Before each month but the first, the same weights are trained for 2 epochs at a learning rate of 0.0001 on the 730 days that end the day before the month. There is no early stopping and no held-out data inside the roll; the inputs keep the scaling of the initial fit.
-- **The start.** `init_from: c3_gat_hourmix_feat_jao24` loads that run's saved weights instead of fitting again, and the run checks that the loaded model reproduces that run's forecasts (largest difference 0.0000 EUR/MWh). So the "fit once" row below is the same model before any update.
+- **The roll.** Validation and test are forecast one calendar month at a time, 30 months in all. Before each month but the first, the same weights are trained further on the 730 days that end the day before the month, at a learning rate of 0.0001, with one Adam optimiser kept across months: 2 passes over that window in Sophie-An's settings, 8 in the best model (see its subsection). There is no early stopping and no held-out data inside the roll; the inputs keep the scaling of the initial fit.
+- **The start.** `init_from: <run>` loads that run's saved weights instead of fitting again, and the run checks that the loaded model reproduces that run's forecasts. The forecasts of the model before any update are saved as `runs/<name>/pred_<split>_static.npy`.
 
 ```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_rolling.yaml   # needs runs/c3_gat_hourmix_feat_jao24/model.pt
-# -> results/c3_gat_hourmix_feat_jao24_rolling.json; the forecasts of the initial fit in runs/<name>/pred_<split>_static.npy
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml   # needs runs/c3_gat_hourmix_feat_jao24_ws24_gfs45/model.pt
 ```
 
-| Config | What it is | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
-|---|---|---|---|---|---|
-| `c3_gat_hourmix_feat_jao24` | the best model, fit once | 17.10 | 17.80 | 19.30 | 14.19 |
-| `c3_gat_hourmix_feat_jao24_refit30` | a new model every 30 days (previous subsection) | | 17.41 | 18.56 | 13.84 |
-| `c3_gat_hourmix_feat_jao24_rolling` | the best model, fine-tuned every month | 17.04 | **16.82** | **17.88** | **13.57** |
-
-45 zones, seed 0, 16 minutes for the 29 updates on two CPU threads. Differences in test MAE, with a 95% interval from a paired bootstrap over calendar weeks. Negative is better.
-
-| Difference | Whole test period | Before Oct 2025 | From Oct 2025 | Core | Spread |
-|---|---|---|---|---|---|
-| fine-tuned - fit once | -0.98 [-1.17, -0.79] | -0.87 [-1.08, -0.66] | -1.03 [-1.29, -0.77] | -1.41 [-1.77, -1.08] | -0.62 [-0.72, -0.52] |
-| fine-tuned - fit once, seed 1 | -0.89 [-1.08, -0.72] | -0.62 [-0.79, -0.45] | -1.03 [-1.27, -0.79] | -1.51 [-1.86, -1.18] | -0.44 [-0.53, -0.35] |
-| fine-tuned - `refit30` | -0.59 [-0.75, -0.44] | -0.44 [-0.65, -0.23] | -0.67 [-0.89, -0.46] | -0.67 [-0.91, -0.43] | -0.27 [-0.35, -0.20] |
-
-Result: fine-tuning is the largest gain of any protocol tried, and the cheapest.
-
-- **Size.** 0.98 below the same model without updates, about three times the 0.3 a run moves with its stopping point, and 0.59 below the model rebuilt every 30 days. By calendar month it is the lowest of fit once, `refit_once`, `refit30` and fine-tuned in 16 of the 18 test months and level with fit once in the other two (12.10 against 12.06 in December 2025, 16.13 for both in February 2026).
-- **Validation barely moves** (17.10 to 17.04). The initial fit was trained up to the day before the validation year and its epoch was chosen on that year, so there is little to correct there; the test period starts a year later.
-- **How far to trust it.** One seed. The settings are the ones of branch `skl`, unchanged and fixed before the run, but this test period has been looked at many times across the team's experiments.
-
-For scale, on the same test period: weekly persistence 29.0, LEAR refitted monthly 18.43, and the fine-tuned interconnector GAT of branch `skl` 17.35 to 17.40 over three seeds (numbers from that branch, not rerun here).
+The comparison with fitting once and with rebuilding the model every 30 days (Tschora et al.'s protocol, branch `experiments_tschora`) is on the page "Fit once, rebuilt or fine-tuned".
 
 ### Constraint forms: on the links, as nodes, as folded links (not a checkpoint)
 

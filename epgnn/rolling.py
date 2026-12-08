@@ -16,7 +16,8 @@ Config, read by the model module (epgnn.models.gat):
     start        continue  keep updating the same weights and optimiser | base: restart every month from the
                            weights of the initial fit
 The first evaluation month follows the fit days directly, so it is forecast by the initial fit without an
-update. Compare with epgnn.recalibrate, which builds a new model from scratch for every block.
+update. The alternative, a new model built from scratch for every block (Tschora et al.'s protocol), is on branch
+experiments_tschora.
 """
 import copy
 import time
