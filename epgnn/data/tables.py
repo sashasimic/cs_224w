@@ -22,7 +22,7 @@ def _zone_table() -> Path:
     try:
         return dataset_path("zone_features_hourly", "zone_features_hourly.parquet")
     except KeyError as e:
-        raise KeyError("zone_features_hourly is not pinned; run: scripts/datasets/datasets.py pull zone_features_hourly@v1.4 --pin") from e
+        raise KeyError("zone_features_hourly is not pinned; run: scripts/datasets.py pull zone_features_hourly@v1.4 --pin") from e
 
 
 @lru_cache(maxsize=1)

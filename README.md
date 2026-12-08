@@ -32,7 +32,7 @@ cs_224w/
 │   │   └── graph.py         #   zone graph, link features, Laplacian positions
 │   ├── models/              # one module per model family, same run(cfg, fit_splits, eval_splits) interface
 │   │   ├── persistence.py   #   1a  (done)
-│   ├── gru_mlp.py       #   2.5 GRU + MLP, no graph (done)
+│   │   ├── gru_mlp.py       #   2.5 GRU + MLP, no graph (done)
 │   │   ├── xgb.py           #   1b, 2
 │   │   ├── encoders.py      #   HistoryGRU of gat
 │   │   └── gat.py           #   3; the best model is one of its configurations
@@ -40,9 +40,8 @@ cs_224w/
 │   ├── metrics.py           # MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices
 │   ├── run.py               # python -m epgnn.run configs/experiments/<name>.yaml
 │   └── rolling.py           # monthly fine-tuning over the eval period (config key rolling of the gat model)
-├── scripts/
-│   └── datasets/            # dataset tools, run by hand; nothing here is model code
-│       └── datasets.py      #   pull / push / status / clean for versioned datasets
+├── scripts/                 # run by hand; nothing here is model code
+│   └── datasets.py          #   pull / push / status / clean for versioned datasets
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
 ├── runs/                    # predictions and checkpoints per run (gitignored)
 ├── datasets/                # pulled from GCS: data files AND their docs,
@@ -64,7 +63,7 @@ gcloud auth login
 gcloud auth application-default login         # credentials for the Python client
 
 # Fetch the data
-scripts/datasets/datasets.py pull
+scripts/datasets.py pull
 ```
 
 If `pull` fails with a permission error, your account has not been added to the bucket yet; ask Sasha.
@@ -168,7 +167,7 @@ Each feature exists in two versions, and the difference is the point of this sub
 - **`ws_day` (not usable at our cutoff for most zones).** The forecast of the delivery hour itself. ENTSO-E only requires it by 18:00 Brussels time on D-1, and the raw table has no publication times. A live check on 6 Dec 2026 (polling the API every 30 minutes for the forecast of the next day) found it published for **10 of 45 zones by 10:00 UTC**, the cutoff, and for 11 by 11:00 UTC, when the day-ahead auction closes; 33 more zones followed between 12:00 and 17:30 UTC, after the auction results were out (AT, CZ, GR, HU, IE_SEM and NO_1 to NO_5 were the early ones). One day, a Sunday. So the `ws_day` runs measure what tomorrow's wind and solar are worth, not what a forecast made at the cutoff can use.
 
 ```bash
-scripts/datasets/datasets.py pull                                                       # zone_features_hourly v1.1 is pinned on this branch
+scripts/datasets.py pull                                                       # zone_features_hourly v1.1 is pinned on this branch
 python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_ws24.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
 python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_ws24_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
@@ -225,7 +224,7 @@ Moved to branch `experiments_outages`, with its code, data, configs and results.
 The wind and solar forecasts of the delivery hour are worth about 2.4 to 2.7 EUR/MWh (two subsections up), but most zones publish them after the cutoff. These runs use a forecast with clean timing: the NOAA GFS weather run that starts at 00:00 UTC on D-1 and is published about six hours before the cutoff. The raw table is `morning_weather_gfs`: v1.0 is Arsen's build for ten zones (branch `experiments/gat-adaptation-results`), v1.1 his scripts run for all 45 zones. The code on branch `experiments_windsolar` (`epgnn/data/gfs.py` there) turns it into nine columns per zone and hour (`gfs_*`): the forecast temperature, wind and solar as fractions of capacity, and megawatt versions of them, scaled by a fleet size that is estimated from ENTSO-E's published forecasts of at least two days earlier. They are stored in `zone_features_hourly` v1.3 (ten zones) and v1.4 (all 45). A check on that branch compares the timing with the upload times in NOAA's public archive: of the 1,978 runs behind the table, 1,976 were uploaded before the cutoff (median 3.8 hours after the run starts), and the two late ones are in the training period.
 
 ```bash
-scripts/datasets/datasets.py pull                                                        # zone_features_hourly v1.4 holds the gfs_* columns
+scripts/datasets.py pull                                                        # zone_features_hourly v1.4 holds the gfs_* columns
 python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_gfs45.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
 python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
@@ -323,7 +322,7 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 
 `zone_edges_hourly` is Sophie-An's zone-edge table and `zone_features_hourly` comes from her feature pipeline (`epgnn.pipeline` on branch `skl`). `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1), nine generation-outage columns (v1.2) and nine morning-weather columns (ten zones in v1.3, all 45 in v1.4); branch `skl` still pins v1.0. The code that computed those columns, with the raw tables it reads, is on branch `experiments_windsolar` (wind, solar and weather) and branch `experiments_outages` (outages): `main` reads the stored columns and pins only `zone_features_hourly` and `zone_edges_hourly`. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. The constraint tables of her pipeline (`constraints_hourly`, `constraint_catalog`) are pinned on branch `experiments_constraints`, which reads them. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
 
-**Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
+**Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
 
 | Dataset | Latest | Contents |
 |---|---|---|
@@ -346,15 +345,15 @@ Each has a doc next to it in the bucket (`<dataset>.md`), pulled with the data; 
 ### Pulling data
 
 ```bash
-scripts/datasets/datasets.py pull                  # every dataset at the version the manifest pins
-scripts/datasets/datasets.py pull zone_edges_hourly   # one dataset, pinned version
-scripts/datasets/datasets.py pull entsoe_prices@v1.2  # any dataset in the bucket, exact version; manifest untouched
-scripts/datasets/datasets.py pull entsoe_prices@v1.2 --pin  # ...and pin it, so dataset_path() can resolve it
-scripts/datasets/datasets.py pull --latest         # newest version in the bucket (may be newer than pinned)
-scripts/datasets/datasets.py pull --latest --pin   # ...and write those versions into the manifest
-scripts/datasets/datasets.py pull --prune          # also delete local copies of other versions
-scripts/datasets/datasets.py clean                 # delete datasets/ files not at a pinned version, and staging dirs already pushed (-n to preview)
-scripts/datasets/datasets.py status                # local vs manifest vs bucket
+scripts/datasets.py pull                  # every dataset at the version the manifest pins
+scripts/datasets.py pull zone_edges_hourly   # one dataset, pinned version
+scripts/datasets.py pull entsoe_prices@v1.2  # any dataset in the bucket, exact version; manifest untouched
+scripts/datasets.py pull entsoe_prices@v1.2 --pin  # ...and pin it, so dataset_path() can resolve it
+scripts/datasets.py pull --latest         # newest version in the bucket (may be newer than pinned)
+scripts/datasets.py pull --latest --pin   # ...and write those versions into the manifest
+scripts/datasets.py pull --prune          # also delete local copies of other versions
+scripts/datasets.py clean                 # delete datasets/ files not at a pinned version, and staging dirs already pushed (-n to preview)
+scripts/datasets.py status                # local vs manifest vs bucket
 ```
 
 `pull` never re-downloads a file that is already on disk with the expected size, so it costs nothing to run after every `git pull`: if someone bumped a version in the manifest you get the new file, otherwise it's a no-op. Pass `--verify` to MD5-check local files too (slow, reads every file). Downloads are always MD5-checked.
@@ -372,7 +371,7 @@ staging/zone_edges_hourly/
 └── zone_edges_hourly.md  # start from datasets/zone_edges_hourly_v1.0.md; add a version-history row:
                           #   | v1.1 | <what changed> |
 # 2. push
-scripts/datasets/datasets.py push zone_edges_hourly v1.1
+scripts/datasets.py push zone_edges_hourly v1.1
 # 3. commit the manifest and the versioned doc copy that push wrote
 git add configs/datasets.json datasets/zone_edges_hourly_v1.1.md
 git commit -m "zone_edges_hourly v1.1: <what changed>"
@@ -385,8 +384,8 @@ What `push` does:
 2. Rewrites the mechanical header lines of the doc (version, bucket path, local filenames) so they can't go stale.
 3. Uploads everything in `staging/zone_edges_hourly/` to `zone_edges_hourly/v1.1/`. It won't overwrite a version that already exists (`--force` to override; object versioning on the bucket means even that is recoverable).
 4. Updates `configs/datasets.json` with the new version, checksums and sizes.
-5. Copies the staged files into `datasets/` under their versioned names, so you don't re-download what you just uploaded. The data file is gitignored; the doc copy (`datasets/zone_edges_hourly_v1.1.md`) is tracked, so commit it with the manifest. `scripts/datasets/datasets.py clean` then removes `staging/zone_edges_hourly/`, since its files now match the pinned version; a staging dir that hasn't been pushed is never deleted.
-6. Teammates get the new data and doc on their next `git pull && scripts/datasets/datasets.py pull`.
+5. Copies the staged files into `datasets/` under their versioned names, so you don't re-download what you just uploaded. The data file is gitignored; the doc copy (`datasets/zone_edges_hourly_v1.1.md`) is tracked, so commit it with the manifest. `scripts/datasets.py clean` then removes `staging/zone_edges_hourly/`, since its files now match the pinned version; a staging dir that hasn't been pushed is never deleted.
+6. Teammates get the new data and doc on their next `git pull && scripts/datasets.py pull`.
 
 Conventions:
 
