@@ -39,18 +39,24 @@ Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgn
 
 ## Folders
 
-| Folder | What it holds |
+| Folder | What it is for |
 |---|---|
-| `epgnn/` | the code: `data/` (loading and preparing the data), `models/` (ZoneGAT and the baselines), `training/` (training loop, loss and monthly fine-tuning), `evaluation/` (the scores), and the two commands `prepare.py` and `run.py` |
-| `configs/` | the split dates, the pinned dataset versions, and one config file per run in `experiments/` |
-| `results/` | one JSON file of scores per run (in git) |
-| `tests/` | the leakage, graph-control, fine-tuning and prepared-data tests |
-| `scripts/` | downloading and uploading the datasets, and two leak audits |
-| `datasets/`, `prepared/`, `runs/` | created when you run things, not in git: the data tables, the prepared arrays, and the forecasts and weights of every run |
+| `configs/` | The settings: the dates of the train, validation and test splits, the dataset versions to download, and one config file per run in `configs/experiments/`, which says which model to train with which inputs. |
+| `epgnn/` | All the model code, as one Python package. It has the two commands of the pipeline: `prepare.py` (step 2, prepare the data) and `run.py` (step 3, train, forecast and score). |
+| `epgnn/data/` | Reads the datasets and turns them into model inputs: the (zone, day) samples, the list of inputs allowed at the cutoff, the zone graph, and the tensors of the neural networks. |
+| `epgnn/models/` | One file per model: ZoneGAT (`gat.py`) and the baselines (persistence, XGBoost, GRU + MLP). |
+| `epgnn/training/` | Trains the neural networks: the loss, the training loop with early stopping, and the monthly fine-tuning. |
+| `epgnn/evaluation/` | Scores every forecast in the same way (MAE, RMSE, error relative to persistence, spread error). |
+| `results/` | The scores of every run, one JSON file each. They are in git, so the numbers can be read without running anything. |
+| `tests/` | Automatic checks (pytest): no input comes from after the forecast cutoff, the graph controls work as intended, fine-tuning never trains on the month it forecasts, and prepared data is reused only when it is up to date. |
+| `scripts/` | Tools run by hand: downloading and uploading the datasets (`datasets.py`) and two leak audits. |
+| `datasets/` | Step 1 downloads the data tables here. The dataset documentation is in git; the data files are not. |
+| `prepared/` | Step 2 saves the prepared model inputs here, so that later runs can reuse them. Not in git. |
+| `runs/` | Step 3 saves each run's forecasts and trained weights here. Not in git. |
 
 The full file list is at the end: [Code structure](#code-structure).
 
-## Setup and data
+## Setup
 
 ```bash
 pip install -e ".[model]"     # Python >= 3.10: pandas, pyarrow, google-cloud-storage, torch, torch_geometric, xgboost, pyyaml
@@ -63,14 +69,27 @@ gcloud auth application-default login     # credentials for the Python client
 
 The data is in a **private** Google Cloud Storage bucket, `gs://cs224w-epgnn-datasets`. To get read access, send the project team the Google account you will use. Without access you can still read every number, because the `results/*.json` files are in git.
 
+## Running the pipeline
+
+A run takes three steps. Each is one command, with the run's config file:
+
 ```bash
-scripts/datasets.py pull                       # the two tables this commit pins, about 860 MB, into datasets/
-scripts/datasets.py status                     # what is local, what the manifest pins, what the bucket holds
-scripts/datasets.py pull model_runs@v1.5       # optional: the saved weights and forecasts of the 13 runs on main
-tar -xf datasets/model_runs_v1.5.tar           #   run in the repo root: restores runs/<run>/ (and results/, identical to git)
+scripts/datasets.py pull                                                # 1. download the data into datasets/
+python -m epgnn.prepare configs/experiments/zonegat_seed0_fit.yaml      # 2. prepare the model's inputs into prepared/
+python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # 3. train, forecast and score into runs/ and results/
 ```
 
-`pull` checks every download against the MD5 in [configs/datasets.json](configs/datasets.json) and skips files already on disk. Every commit pins its data versions, so checking out a branch and running `pull` gets the data that branch was built on.
+Step 3 does step 2 itself when the prepared data is missing, so step 2 can be skipped.
+
+### Step 1: Download the data
+
+```bash
+scripts/datasets.py pull                       # the two datasets configs/datasets.json pins, about 900 MB, into datasets/:
+                                               #   zone_features_hourly v1.4 (754 MB) and zone_edges_hourly v1.0 (145 MB), each with its doc
+scripts/datasets.py status                     # what is local, what configs/datasets.json pins, what the bucket holds
+```
+
+`pull` checks every download against the MD5 checksum in [configs/datasets.json](configs/datasets.json) and skips files already on disk. Every commit pins its data versions, so checking out a branch and running `pull` gets the data that branch was built on.
 
 | Dataset (pinned on `main`) | Contents | Doc |
 |---|---|---|
@@ -79,30 +98,47 @@ tar -xf datasets/model_runs_v1.5.tar           #   run in the repo root: restore
 
 Both tables come from the project's feature pipeline; the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
 
-## Reproducing a run
-
-A run takes three steps:
+### Step 2: Prepare the data
 
 ```bash
-scripts/datasets.py pull                                                # 1. load: the pinned tables, into datasets/ (see above)
-python -m epgnn.prepare configs/experiments/zonegat_seed0_fit.yaml      # 2. prepare: the arrays the run reads, into prepared/
-python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # 3. run: fit, forecast, score -> runs/ and results/
+python -m epgnn.prepare configs/experiments/zonegat_seed0_fit.yaml
 ```
 
-Step 3 does step 2 itself when the prepared data is missing, so step 2 can be skipped. For example:
+This builds, for every split the run uses:
+- the samples: one per (zone, delivery day), with the prices of its 25 hour slots and last week's price (the persistence forecast);
+- the model's inputs for them: the history windows and day-D inputs of the neural networks, or the per-hour input table of XGBoost;
+- for the neural networks, the input scaling, fitted on the training days only.
+
+It saves them in `prepared/<name>/`: one `<split>.npz` per split, `scaling.npz`, and `meta.json`, which records what the arrays were built from.
+
+**When the prepared data is reused.** The folder name is built from everything the arrays depend on: the model family, the input settings of the config (the keys in the model's `PREPARE_KEYS`: feature set and history length, or for XGBoost feature set and neighbours), the zones, the training splits, the split dates, the checksums of the datasets and the code that builds the arrays.
+- Runs that agree on all of these share a folder: the 13 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name.
+- Changing any of them, for example a longer history or a new dataset version, gives a new name, so the data is prepared again instead of reading old arrays.
+- Old folders are kept; delete `prepared/` at any time. The logic is in `describe` and `load` in [epgnn/prepare.py](epgnn/prepare.py).
+
+### Step 3: Train, forecast and score
 
 ```bash
 python -m epgnn.run configs/experiments/baseline_persistence.yaml       # a quick check that the data is in place
 python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # ZoneGAT, fit once (50 epochs) -> runs/zonegat_seed0_fit/model.pt
 python -m epgnn.run configs/experiments/zonegat_seed0_finetuned.yaml    # monthly fine-tuning; needs runs/zonegat_seed0_fit/model.pt
-pytest tests/
+pytest tests/                                                           # the tests
 ```
 
-**Prepared data.** Step 2 builds the (zone, delivery day) samples of every split the run uses, the model's inputs for them, and for the neural networks the input scaling fitted on the training days. It saves them in `prepared/<name>/`. The name is built from what decides those arrays: the model family, the config keys listed in the model's `PREPARE_KEYS` (feature set and history length; for XGBoost, feature set and neighbours), the zones, the fit splits, the split dates, the checksums of the pinned datasets and the code that builds the arrays. Runs that agree on all of these share a folder: the 13 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name. Changing any of the inputs, or pinning another dataset version, gives a new name, so step 3 prepares again instead of reading arrays built from something else. Old folders are kept; delete `prepared/` at any time. The logic is in `describe` and `load` in [epgnn/prepare.py](epgnn/prepare.py).
+Each run trains its model on the fit splits, forecasts the validation and test splits, and scores the forecasts. It writes:
+- `runs/<run>/`: the forecasts, and for the neural networks the weights (see [Code structure](#code-structure));
+- `results/<run>.json`: the scores of every split and slice, the config, the dataset versions and the git commit. The [Results](#results) table below is read from these files.
 
-Each run writes `results/<run>.json` and `runs/<run>/`. The neural networks run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
+The neural networks run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
 
-Rules that keep every run comparable and free of leakage:
+The saved forecasts and weights of the 13 runs on `main` can be downloaded instead of training:
+
+```bash
+scripts/datasets.py pull model_runs@v1.5       # the runs/<run>/ folders of the 13 runs on main
+tar -xf datasets/model_runs_v1.5.tar           # run in the repo root: restores runs/<run>/ (and results/, identical to git)
+```
+
+### Rules that keep every run comparable and free of leakage
 
 - **Same samples, same score.** `epgnn/data/samples.py` builds the (zone, delivery day) samples for every model. `epgnn/evaluation/metrics.py` scores every run on exactly those hours, against weekly persistence.
 - **One cutoff rule.** `epgnn/data/features.py` lists the columns day D may see; models ask for a feature set by name. History windows end at 10:00 UTC on D-1. The hour mixer of stage 1, which passes information between the hours of day D, reads only columns known at the cutoff. `tests/test_no_peek.py`, `tests/test_engineered_inputs.py` and `tests/test_weather_inputs.py` check that nothing from after the cutoff reaches the inputs. `scripts/audit_destroy_future.py` overwrites everything after the cutoff with junk and counts the inputs that change.
@@ -155,7 +191,7 @@ cs_224w/
 │   ├── run.py                   # step 3: python -m epgnn.run <config>, fit, forecast and score
 │   ├── data/                    # every model reads its data through here
 │   │   ├── paths.py             #   dataset_path(): finds datasets/<name>_<version>.<ext> from the manifest
-│   │   ├── tables.py            #   loads the pinned tables
+│   │   ├── tables.py            #   loads zone_features_hourly and the interconnector list of zone_edges_hourly
 │   │   ├── splits.py            #   reads configs/splits.json
 │   │   ├── features.py          #   named feature sets, and the cutoff rule: which columns day D may see
 │   │   ├── samples.py           #   (zone, delivery day) samples: 168 h of history up to the cutoff, day-D inputs, 25 target slots + mask
@@ -188,7 +224,7 @@ Folders created when you run things:
 | Folder | Created by | Contents | In git |
 |---|---|---|---|
 | `datasets/` | `scripts/datasets.py pull` | data files named `<dataset>_<version>.parquet`, each next to its doc `<dataset>_<version>.md` | docs only |
-| `prepared/<name>/` | `python -m epgnn.prepare`, or `epgnn.run` when missing | `<split>.npz` per split (the samples and the model's inputs), `scaling.npz` (neural networks), `meta.json` (what it was built from); see [Reproducing a run](#reproducing-a-run) | no |
+| `prepared/<name>/` | `python -m epgnn.prepare`, or `epgnn.run` when missing | `<split>.npz` per split (the samples and the model's inputs), `scaling.npz` (neural networks), `meta.json` (what it was built from); see [Step 2](#step-2-prepare-the-data) | no |
 | `runs/<run>/` | `python -m epgnn.run` | `pred_val.npy`, `pred_test.npy`: the forecasts, shape (zones × days, 25), one row per zone and day in sorted zone order. Also `model.pt` for the neural networks (GRU + MLP, GAT, ZoneGAT): the weights of the best validation epoch | no |
 | | fine-tuned runs only | `model_rolled.pt` (the weights after the last monthly update) and `pred_<split>_static.npy` (the forecasts before any update) | no |
 | `results/` | `python -m epgnn.run` | `<run>.json`: metrics by split and slice, the full config, the dataset versions and the git commit | yes |
