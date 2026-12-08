@@ -213,9 +213,9 @@ cs_224w/
 
 ### Generated folders
 
-| Folder | Created by | Contents | In git |
+| Folder | Created by | Contents | Saved to Git? |
 |---|---|---|---|
-| `datasets/` | `scripts/datasets.py pull` | data files named `<dataset>_<version>.parquet`, each next to its doc `<dataset>_<version>.md` | docs only |
+| `datasets/` | `scripts/datasets.py pull` | data files named `<dataset>_<version>.parquet`, each next to its doc `<dataset>_<version>.md` | only the docs |
 | `prepared/<name>/` | `python -m epgnn.prepare`, or `epgnn.run` when missing | `<split>.npz` per split (the samples and the model's inputs), `scaling.npz` (neural networks), `meta.json` (what it was built from); see [Step 2](#step-2-prepare-the-data) | no |
 | `runs/<run>/` | `python -m epgnn.run` | `pred_val.npy`, `pred_test.npy`: the forecasts, shape (zones × days, 25), one row per zone and day in sorted zone order. Also `model.pt` for the neural networks (GRU + MLP, GAT, ZoneGAT): the weights of the best validation epoch | no |
 | | fine-tuned runs only | `model_rolled.pt` (the weights after the last monthly update) and `pred_<split>_static.npy` (the forecasts before any update) | no |
