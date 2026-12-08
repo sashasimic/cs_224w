@@ -1,0 +1,24 @@
+# ZoneGAT, the project's best model, seed 0, fit once on the pretrain and train days for 50 epochs.
+# Its 50 inputs per zone and hour come from zone_features_hourly v1.4: own and engineered columns, the six constraint
+# summaries of D-1, ENTSO-E's wind and solar forecast of D-1 and the NOAA GFS morning weather forecast.
+# Fine-tuned every month by zonegat_seed0_finetuned. (Formerly c3_gat_hourmix_feat_jao24_ws24_gfs45.)
+model: gat
+feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
+graph: interconnects
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+hour_mixer: bigru
+mixer_inputs: all
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 50
+batch_days: 16
+spread_weight: 0.5
+seed: 0
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size

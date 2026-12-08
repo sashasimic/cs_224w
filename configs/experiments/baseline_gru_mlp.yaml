@@ -1,0 +1,17 @@
+# Baseline: a GRU over the zone's last week and an MLP per hour, no graph. The same encoder and head as
+# baseline_gat without message passing, so (baseline_gat - this) isolates the graph and
+# (this - baseline_xgb_zone) the sequence model against trees. (Formerly c25_gru_mlp.)
+model: gru_mlp
+feature_set: own
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+epochs: 50
+lr: 0.001
+patience: 8
+batch_days: 16
+spread_weight: 0.5
+seed: 0

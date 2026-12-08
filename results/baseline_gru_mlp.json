@@ -1,5 +1,6 @@
 {
-  "name": "c25_gru_mlp",
+  "name": "baseline_gru_mlp",
+  "renamed_from": "c25_gru_mlp",
   "config": {
     "model": "gru_mlp",
     "feature_set": "own",
@@ -21,7 +22,7 @@
     "batch_days": 16,
     "spread_weight": 0.5,
     "seed": 0,
-    "name": "c25_gru_mlp"
+    "name": "baseline_gru_mlp"
   },
   "metrics": {
     "val": {

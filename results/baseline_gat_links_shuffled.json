@@ -1,5 +1,6 @@
 {
-  "name": "c3_gat_hourmix_shuffled",
+  "name": "baseline_gat_links_shuffled",
+  "renamed_from": "c3_gat_hourmix_shuffled",
   "config": {
     "model": "gat",
     "feature_set": "own",
@@ -26,7 +27,7 @@
     "spread_weight": 0.5,
     "seed": 0,
     "device": "cpu",
-    "name": "c3_gat_hourmix_shuffled"
+    "name": "baseline_gat_links_shuffled"
   },
   "metrics": {
     "val": {

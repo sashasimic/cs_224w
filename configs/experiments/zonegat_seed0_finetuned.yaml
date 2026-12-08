@@ -1,6 +1,6 @@
-# c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling with 8 passes per monthly update instead of 2 (everything else unchanged, the same start weights).
-# c3_gat_hourmix_feat_jao24_ws24_gfs45 with the monthly fine-tuning of epgnn.rolling (2 epochs at lr 0.0001 on the 730 days before each
-# month), started from that run's weights.
+# ZoneGAT, seed 0, fine-tuned every month (epgnn.rolling, Sophie-An's method): before each month of
+# validation and test, 8 passes at learning rate 0.0001 over the 730 days before it, starting from the weights
+# of zonegat_seed0_fit. (Formerly c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.)
 model: gat
 feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
 graph: interconnects
@@ -14,7 +14,7 @@ mixer_inputs: all
 dropout: 0.1
 fit_splits: [pretrain, train]
 eval_splits: [val, test]
-init_from: c3_gat_hourmix_feat_jao24_ws24_gfs45      # no fit here: the weights of that run
+init_from: zonegat_seed0_fit      # no fit here: the weights of that run
 rolling:
   window_days: 730
   epochs: 8

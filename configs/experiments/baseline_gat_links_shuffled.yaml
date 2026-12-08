@@ -1,9 +1,9 @@
-# Checkpoint 3 + cross-hour layer: identical to c3_gat_interconnects plus a bidirectional GRU over each zone's
-# 25 delivery hours, reading the week summary and only columns known at the cutoff (features.KNOWN_AT_CUTOFF).
-# (this - c3) is the value of letting the hours of day D see each other.
+# Control for baseline_gat: identical, but the interconnector links are rewired at random. Every zone keeps
+# its number of links and links stay two-way, so only which zones are connected changes.
+# (baseline_gat - this) is the value of the real grid layout. (Formerly c3_gat_hourmix_shuffled.)
 model: gat
 feature_set: own
-graph: interconnects
+graph: shuffled
 history_window: 168
 hidden: 64
 mlp_hidden: 128

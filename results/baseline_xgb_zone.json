@@ -1,5 +1,6 @@
 {
-  "name": "c1_xgb_zone",
+  "name": "baseline_xgb_zone",
+  "renamed_from": "c1_xgb_zone",
   "config": {
     "model": "xgb",
     "feature_set": "own",

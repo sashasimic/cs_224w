@@ -1,5 +1,6 @@
 {
-  "name": "c2_xgb_neighbours",
+  "name": "baseline_xgb_neighbours",
+  "renamed_from": "c2_xgb_neighbours",
   "config": {
     "model": "xgb",
     "feature_set": "own",

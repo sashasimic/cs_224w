@@ -11,7 +11,7 @@ A spatio-temporal graph model of European day-ahead electricity markets. Stanfor
 - **Split** ([configs/splits.json](configs/splits.json)): pretrain 2016-01-01 – 2022-06-08 (no Core constraints yet), train 2022-06-09 – 2024-03-31, validation 2024-04-01 – 2025-03-31, test 2025-04-01 – 2026-09-30 (two summers). Tables stay whole; loaders filter by date.
 - **Decided:** constraint nodes carry RAM and Fmax from the published JAO domain. Zone ids are the weather/JAO codes. Germany before Oct 2018 is the joint DE-AT-LU zone, reported under `DE_LU`.
 - **Open:** ENTSO-E wind/solar day-ahead forecasts are in the bucket (`entsoe_wind_solar_forecast` v1.0) but not yet in the model tables, and their publication time is unverified; transfer capacities (NTC) are not pulled yet (weather capacity factors and JAO `maxbex` stand in); whether the detailed JAO domain is published before gate closure is unverified (fallback: use day D-1's constraints); whether to use CWE-era constraints in training or treat 2016-22 as constraint-free pretraining.
-- **Code:** the basic structure is in place and runs end to end with one super simple, non-trainable model: weekly persistence (`c1_persistence`, forecast = same hour last week). It exercises the whole chain (samples, cutoff, masks, metrics, results file) and sets the reference score (test MAE 29.0 EUR/MWh). No trained model exists yet: XGBoost, GATv2 and the hetero model are stubs with fixed interfaces, one per teammate (see *Experiments*).
+- **Code:** the basic structure is in place and runs end to end with one super simple, non-trainable model: weekly persistence (`baseline_persistence`, forecast = same hour last week). It exercises the whole chain (samples, cutoff, masks, metrics, results file) and sets the reference score (test MAE 29.0 EUR/MWh). No trained model exists yet: XGBoost, GATv2 and the hetero model are stubs with fixed interfaces, one per teammate (see *Experiments*).
 
 ## Repository layout
 
@@ -20,7 +20,7 @@ cs_224w/
 ├── configs/
 │   ├── datasets.json        # which dataset versions the code expects (tracked)
 │   ├── splits.json          # the chronological split: pretrain / train / val / test by delivery day
-│   └── experiments/         # one YAML per run (c1_persistence, c3_gat_hourmix, ...); results/<name>.json is its output
+│   └── experiments/         # one YAML per run (baseline_*, zonegat_seed*_fit, zonegat_seed*_finetuned); results/<name>.json is its output
 ├── epgnn/                   # the package ("electricity price GNN")
 │   ├── paths.py             # dataset_path(name, file): resolves datasets/<stem>_<version>.<ext>
 │   ├── splits.py            # reads configs/splits.json; split_of(delivery_day)
@@ -75,23 +75,23 @@ The structure is in place; only the non-trainable persistence reference runs tod
 
 | Config | Checkpoint | Model | Status |
 |---|---|---|---|
-| `c1_persistence` | 1a | price one week earlier | done |
-| `c1_xgb_zone` | 1b | per-zone XGBoost, own features | done: test MAE 21.2, rel 0.73 |
-| `c2_xgb_neighbours` | 2 | + neighbours' features | done: test MAE 21.0, rel 0.73 |
-| `c25_gru_mlp` | 2.5 | GRU + MLP per zone, no graph (the no-edge case of 3) | done: test MAE 20.4, rel 0.70, spread 15.1 |
+| `baseline_persistence` | 1a | price one week earlier | done |
+| `baseline_xgb_zone` | 1b | per-zone XGBoost, own features | done: test MAE 21.2, rel 0.73 |
+| `baseline_xgb_neighbours` | 2 | + neighbours' features | done: test MAE 21.0, rel 0.73 |
+| `baseline_gru_mlp` | 2.5 | GRU + MLP per zone, no graph (the no-edge case of 3) | done: test MAE 20.4, rel 0.70, spread 15.1 |
 | `c3_gat_interconnects` (branch `experiments_misc_explorations`) | 3 | GRU + GATv2 on the interconnector graph | done: test MAE 19.9, rel 0.69, spread 15.2 |
 | `c3_gat_pe_time` (branch `experiments_misc_explorations`) | 3 + PE | + zone positional encoding (Laplacian, k = 8) and cyclic time features | done: test MAE 20.3, rel 0.70, spread 15.0 |
-| `c3_gat_hourmix` | 3 + hours | + cross-hour layer: bidirectional GRU over the 25 delivery hours, columns known at the cutoff only | done: test MAE 19.0, rel 0.66, spread 14.4 |
-| `c3_gat_hourmix_shuffled` | control | `c3_gat_hourmix` with the links rewired at random (every zone keeps its number of links) | done: test MAE 18.7, rel 0.64, spread 14.3 (val MAE 17.9 vs 17.4 with real links) |
-| `c3_gat_hourmix_self` | control | `c3_gat_hourmix` with every zone attending only to itself (same weights, no links) | done: test MAE 18.7, rel 0.64, spread 14.2 (val MAE 17.9) |
-| `c3_gat_hourmix_edgefeat` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + link features | lagged flows on every link, used inside the GATv2 attention; shuffled control gets random links with a random real link's flows | done: test MAE 18.5, rel 0.64, spread 14.3 (val 17.6); shuffled 18.3, 0.63, 14.5 (val 17.6) |
-| `c3_gat_hourmix_pair` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + pairwise messages | message computed from both zones and the link's lagged flows, summed over links; same shuffled control | done: test MAE 18.5, rel 0.64, spread 14.0 (val 17.6); shuffled 18.7, 0.64, 14.0 (val 17.9) |
+| `baseline_gat` | 3 + hours | + cross-hour layer: bidirectional GRU over the 25 delivery hours, columns known at the cutoff only | done: test MAE 19.0, rel 0.66, spread 14.4 |
+| `baseline_gat_links_shuffled` | control | `baseline_gat` with the links rewired at random (every zone keeps its number of links) | done: test MAE 18.7, rel 0.64, spread 14.3 (val MAE 17.9 vs 17.4 with real links) |
+| `baseline_gat_links_off` | control | `baseline_gat` with every zone attending only to itself (same weights, no links) | done: test MAE 18.7, rel 0.64, spread 14.2 (val MAE 17.9) |
+| `baseline_gat_edgefeat` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + link features | lagged flows on every link, used inside the GATv2 attention; shuffled control gets random links with a random real link's flows | done: test MAE 18.5, rel 0.64, spread 14.3 (val 17.6); shuffled 18.3, 0.63, 14.5 (val 17.6) |
+| `baseline_gat_pair` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + pairwise messages | message computed from both zones and the link's lagged flows, summed over links; same shuffled control | done: test MAE 18.5, rel 0.64, spread 14.0 (val 17.6); shuffled 18.7, 0.64, 14.0 (val 17.9) |
 
 A 14-day history window (336 h) for the GRU was tried twice and stopped early because the validation loss tracked the 7-day window: after 5 epochs without the cross-hour layer (0.3079 vs 0.3082 at epoch 4) and after 14 with it (0.2705 vs 0.2709 by epoch 13). Their configs were removed in the cleanup.
 
 ```bash
-python -m epgnn.run configs/experiments/c1_persistence.yaml
-# -> results/c1_persistence.json, runs/c1_persistence/pred_{val,test}.npy
+python -m epgnn.run configs/experiments/baseline_persistence.yaml
+# -> results/baseline_persistence.json, runs/baseline_persistence/pred_{val,test}.npy
 ```
 
 Rules that keep the three model families comparable:
@@ -105,21 +105,41 @@ Ownership for the milestone: A owns `data/` + `metrics.py` + `models/xgb.py` (ch
 
 ### Link capacity ablation (not a checkpoint)
 
-Moved to branch `experiments_constraints`, with its code, configs and results. It gave the links of `c3_gat_hourmix_pair` JAO's maximum bilateral exchange (`maxbex`) of each Core border, for the delivery hour or for 24 hours earlier. The capacity values added nothing: a control with the capacities of random days gained as much (Core test MAE 20.13, against 20.16 with the capacity of the delivery hour, 20.05 with that of the day before and 20.50 without any).
+Moved to branch `experiments_constraints`, with its code, configs and results. It gave the links of `baseline_gat_pair` JAO's maximum bilateral exchange (`maxbex`) of each Core border, for the delivery hour or for 24 hours earlier. The capacity values added nothing: a control with the capacities of random days gained as much (Core test MAE 20.13, against 20.16 with the capacity of the delivery hour, 20.05 with that of the day before and 20.50 without any).
+
+### Run names
+
+On 7 Dec 2026 the runs on `main` were renamed by their role. Each result file keeps its old name in `renamed_from`; the pages, the `experiments_*` branches and the bucket backup `model_runs` use the old names.
+
+| Name on `main` | Old name |
+|---|---|
+| `baseline_persistence` | `c1_persistence` |
+| `baseline_xgb_zone` | `c1_xgb_zone` |
+| `baseline_xgb_neighbours` | `c2_xgb_neighbours` |
+| `baseline_gru_mlp` | `c25_gru_mlp` |
+| `baseline_gat` | `c3_gat_hourmix` |
+| `baseline_gat_links_off` | `c3_gat_hourmix_self` |
+| `baseline_gat_links_shuffled` | `c3_gat_hourmix_shuffled` |
+| `zonegat_seed0_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45` |
+| `zonegat_seed1_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1` |
+| `zonegat_seed2_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2` |
+| `zonegat_seed0_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8` |
+| `zonegat_seed1_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1_rolling_e8` |
+| `zonegat_seed2_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2_rolling_e8` |
 
 ### Engineered features and constraint exposure (not a checkpoint)
 
-Moved to branch `experiments_misc_explorations`, with its configs and results; the comparison is on the page "Cross-hour GAT on engineered features". Starting from the cross-hour GAT `c3_gat_hourmix` (test MAE 19.00), each run added one group of inputs: weather known at the cutoff instead of the 24-hour lag (18.80), Sophie-An's 14 engineered columns from `zone_features_hourly` (18.71), and the six constraint summaries of D-1 (17.80, the then-best model `jao24`). The summaries were the one clear gain fit once (-0.91 [-1.17, -0.66]); every input of the best model descends from this line.
+Moved to branch `experiments_misc_explorations`, with its configs and results; the comparison is on the page "Cross-hour GAT on engineered features". Starting from the cross-hour GAT `baseline_gat` (test MAE 19.00), each run added one group of inputs: weather known at the cutoff instead of the 24-hour lag (18.80), Sophie-An's 14 engineered columns from `zone_features_hourly` (18.71), and the six constraint summaries of D-1 (17.80, the then-best model `jao24`). The summaries were the one clear gain fit once (-0.91 [-1.17, -0.66]); every input of the best model descends from this line.
 
 **25-hour day.** On the day of the autumn clock change the 24-hour-lag columns of `zone_features_hourly` read day D's own first hour in their last slot, and `price_d1_*` include that price on every slot of the day. `samples.day_inputs` replaces those values (`features.LAG24_COLUMNS`, `features.PRICE_D1`), so no model sees them; code that reads the table directly should apply the same rule.
 
 ### Attention heads and per-zone output heads (not a checkpoint)
 
-Moved to branch `experiments_architecture`, with the per-zone head code and the configs and results. On the earlier best model `c3_gat_hourmix_feat_jao24` (test MAE 17.80, 4 attention heads, one output head shared by all zones), 1 or 8 attention heads were about 0.27 worse on test and 0.75 worse on the Core zones. An output head per zone was no better: its last layer per zone +0.36 on test, the whole head per zone +0.13, with a spread error 0.40 worse, as it overfits. A second seed of the same model scored 17.71, within 0.1 of seed 0. Four heads and one shared head stayed.
+Moved to branch `experiments_architecture`, with the per-zone head code and the configs and results. On the earlier best model `baseline_gat_feat_jao24` (test MAE 17.80, 4 attention heads, one output head shared by all zones), 1 or 8 attention heads were about 0.27 worse on test and 0.75 worse on the Core zones. An output head per zone was no better: its last layer per zone +0.36 on test, the whole head per zone +0.13, with a spread error 0.40 worse, as it overfits. A second seed of the same model scored 17.71, within 0.1 of seed 0. Four heads and one shared head stayed.
 
 ### The Tschora et al. 2023 benchmark: their zones, years and retraining (not a checkpoint)
 
-Moved to branch `experiments_tschora`, with its configs and results; the retraining code, `epgnn/recalibrate.py`, is on that branch too. The runs put our model on the zones, years and retraining protocol of the closest published work: Tschora, Pierre, Plantevit and Robardet, "Forecasting Electricity Prices: an Optimize then Predict-based approach" (IDA 2023), a graph network on 35 European zones with a test MAE of 10.14 to 10.23 EUR/MWh on 2020-2021, each 30-day block forecast by a model rebuilt on the 1,440 days before it (read from their code, github.com/Leonardbcm/OPALE). Our engineered-features model `c3_gat_hourmix_feat_e50`, with no setting searched on their data, scored **9.82** on their 33 target zones (weekly persistence: 16.23). With the links off it scored 9.97 (+0.15 [+0.03, +0.28], paired bootstrap over calendar weeks), and on all 45 zones 9.77. Read it as on par with their graph network, not a win: one seed, and the inputs differ in both directions (they feed next-day renewable and generation forecasts and transfer capacities, we feed a week of history and weather known at the cutoff).
+Moved to branch `experiments_tschora`, with its configs and results; the retraining code, `epgnn/recalibrate.py`, is on that branch too. The runs put our model on the zones, years and retraining protocol of the closest published work: Tschora, Pierre, Plantevit and Robardet, "Forecasting Electricity Prices: an Optimize then Predict-based approach" (IDA 2023), a graph network on 35 European zones with a test MAE of 10.14 to 10.23 EUR/MWh on 2020-2021, each 30-day block forecast by a model rebuilt on the 1,440 days before it (read from their code, github.com/Leonardbcm/OPALE). Our engineered-features model `baseline_gat_feat_e50`, with no setting searched on their data, scored **9.82** on their 33 target zones (weekly persistence: 16.23). With the links off it scored 9.97 (+0.15 [+0.03, +0.28], paired bootstrap over calendar weeks), and on all 45 zones 9.77. Read it as on par with their graph network, not a win: one seed, and the inputs differ in both directions (they feed next-day renewable and generation forecasts and transfer capacities, we feed a week of history and weather known at the cutoff).
 
 ### Monthly fine-tuning (not a checkpoint)
 
@@ -129,14 +149,14 @@ How the best model is kept current: it is kept and trained a little further ever
 - **The start.** `init_from: <run>` loads that run's saved weights instead of fitting again, and the run checks that the loaded model reproduces that run's forecasts. The forecasts of the model before any update are saved as `runs/<name>/pred_<split>_static.npy`.
 
 ```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml   # needs runs/c3_gat_hourmix_feat_jao24_ws24_gfs45/model.pt
+python -m epgnn.run configs/experiments/zonegat_seed0_finetuned.yaml   # needs runs/zonegat_seed0_fit/model.pt
 ```
 
 The comparison with fitting once and with rebuilding the model every 30 days (Tschora et al.'s protocol, branch `experiments_tschora`) is on the page "Fit once, rebuilt or fine-tuned".
 
 ### Constraint forms: on the links, as nodes, as folded links (not a checkpoint)
 
-Moved to branch `experiments_constraints`, with their code (`epgnn/data/constraints.py` and the `constraints:` option of `epgnn/models/gat.py`), the constraint tables, configs and results. `main` keeps only what the best model uses: the six per-zone summaries of the constraints of D-1 (`jao_*_lag24` in `zone_features_hourly`). On that branch, seven other ways to give `c3_gat_hourmix_feat_e50` the Core flow-based constraints of the day before (`constraints_hourly`): numbers on the links between Core zones, every constraint as a node, or links folded through the constraints. Fit once they lowered the test MAE by 0.45 to 0.83, against 0.91 for the six summaries. Fine-tuned every month, the nine runs spanned 16.76 to 16.94 and none was separable from the summaries (16.82). The one gain that survived fine-tuning was on the spreads across the 21 links between Core zones, where constraint nodes and folded links in the attention or the message were 0.16 to 0.20 below no constraints. Constraint nodes in a heterogeneous graph, tried earlier as checkpoint 4b (2026-11-25), scored 20.6 on test, worse than checkpoint 3.
+Moved to branch `experiments_constraints`, with their code (`epgnn/data/constraints.py` and the `constraints:` option of `epgnn/models/gat.py`), the constraint tables, configs and results. `main` keeps only what the best model uses: the six per-zone summaries of the constraints of D-1 (`jao_*_lag24` in `zone_features_hourly`). On that branch, seven other ways to give `baseline_gat_feat_e50` the Core flow-based constraints of the day before (`constraints_hourly`): numbers on the links between Core zones, every constraint as a node, or links folded through the constraints. Fit once they lowered the test MAE by 0.45 to 0.83, against 0.91 for the six summaries. Fine-tuned every month, the nine runs spanned 16.76 to 16.94 and none was separable from the summaries (16.82). The one gain that survived fine-tuning was on the spreads across the 21 links between Core zones, where constraint nodes and folded links in the attention or the message were 0.16 to 0.20 below no constraints. Constraint nodes in a heterogeneous graph, tried earlier as checkpoint 4b (2026-11-25), scored 20.6 on test, worse than checkpoint 3.
 
 ### Wind and solar forecasts as inputs (not a checkpoint)
 
@@ -149,13 +169,13 @@ Each feature exists in two versions, and the difference is the point of this sub
 
 ```bash
 scripts/datasets/datasets.py pull                                                       # zone_features_hourly v1.1 is pinned on this branch
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_ws24.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_ws24_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
 
 Fit once (seed 0, 50 epochs, `patience: 50`):
 
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
+| Config (`baseline_gat_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
 |---|---|---|---|---|---|
 | `e50` (branch `experiments_misc_explorations`) | no constraints, no wind and solar | 17.40 | 18.71 | 20.82 | 14.23 |
 | `jao24` (branch `experiments_misc_explorations`) | the then-best model: six constraint summaries | 17.10 | 17.80 | 19.30 | 14.19 |
@@ -167,7 +187,7 @@ Fit once (seed 0, 50 epochs, `patience: 50`):
 
 Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-tuning):
 
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
+| Config (`baseline_gat_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
 |---|---|---|---|---|---|
 | `rolling` (branch `experiments_misc_explorations`) | `e50` fine-tuned | 17.14 | 16.92 | 18.02 | 13.56 |
 | `jao24_rolling` (branch `experiments_misc_explorations`) | `jao24` fine-tuned | 17.04 | 16.82 | 17.88 | 13.57 |
@@ -206,13 +226,13 @@ The wind and solar forecasts of the delivery hour are worth about 2.4 to 2.7 EUR
 
 ```bash
 scripts/datasets/datasets.py pull                                                        # zone_features_hourly v1.4 holds the gfs_* columns
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_gfs45.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/baseline_gat_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
 
 The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) read `zone_features_hourly` v1.3, which `main` does not pin; their configs and results are on branch `experiments_gfs10`. Two differences are given for each run: to the best model trained the same way (`jao24`, test 17.80, for a run fit once; `jao24_rolling`, 16.82, for a fine-tuned run), and to the same model without the morning weather, which is the effect of the weather alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
 
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
+| Config (`baseline_gat_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
 |---|---|---|---|---|---|---|---|---|
 | `gfs` (branch `experiments_gfs10`) | `e50` (no constraints) + morning weather | 10 | 15.87 | 16.40 | 17.36 | 13.51 | -1.40 [-1.61, -1.20] | -2.31 [-2.68, -1.94] |
 | `jao24_gfs` (branch `experiments_gfs10`) | `jao24` (the best model) + morning weather | 10 | 15.75 | 16.63 | 17.59 | 13.79 | -1.17 [-1.36, -0.97] | -1.17 [-1.36, -0.97] |
@@ -222,7 +242,7 @@ The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) read `zone_fea
 
 Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
 
-| Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
+| Config (`baseline_gat_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
 |---|---|---|---|---|---|---|---|---|
 | `jao24_gfs_rolling` (branch `experiments_gfs10`) | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
 | `gfs45_rolling` (branch `experiments_bestmodel_ablations`) | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
@@ -241,18 +261,18 @@ Result: the largest gain from any input so far, and the first that does not fade
 
 ### Structure variants (not a checkpoint)
 
-Moved to branch `experiments_architecture`, with their code (config keys `post_mixer`, `global_node`, `pe_signs` of `epgnn/models/gat.py`) and tests. Four changes to the network of the best model, `jao24_ws24_gfs45`, each fit once and fine-tuned with 2 passes per update (seed 0): a second cross-hour layer after the graph blocks (`mix2`), a third graph block (`l3`), a market-wide node in every block (`vnode`), and the zone's position as 8 Laplacian eigenvectors with fixed signs (`pe8`). None beat the best model once fine-tuned: all were within 0.07 of its 14.64 on test, with every interval including zero. The market-wide node lowered the spread error (-0.11 [-0.16, -0.07] fine-tuned); the fixed-sign position hurt the model fit once (+0.44 on test). The best model stays as it is.
+Moved to branch `experiments_architecture`, with their code (config keys `post_mixer`, `global_node`, `pe_signs` of `epgnn/models/gat.py`) and tests. Four changes to the network of the best model, ZoneGAT (then named `c3_gat_hourmix_feat_jao24_ws24_gfs45`), each fit once and fine-tuned with 2 passes per update (seed 0): a second cross-hour layer after the graph blocks (`mix2`), a third graph block (`l3`), a market-wide node in every block (`vnode`), and the zone's position as 8 Laplacian eigenvectors with fixed signs (`pe8`). None beat the best model once fine-tuned: all were within 0.07 of its 14.64 on test, with every interval including zero. The market-wide node lowered the spread error (-0.11 [-0.16, -0.07] fine-tuned); the fixed-sign position hurt the model fit once (+0.44 on test). The best model stays as it is.
 
 ### The best model: seeds and passes per update (not a checkpoint)
 
-The final form of the best model, `jao24_ws24_gfs45`: three seeds, each fit once and then fine-tuned every month with 8 passes per update.
+The final form of the best model, ZoneGAT (formerly `c3_gat_hourmix_feat_jao24_ws24_gfs45`): three seeds, each fit once (`zonegat_seed*_fit`) and then fine-tuned every month with 8 passes per update (`zonegat_seed*_finetuned`).
 
 ```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45.yaml              # fit once, 50 epochs, seed 0 (_seed1, _seed2: the other seeds)
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml    # fine-tuned every month, 8 passes per update; needs the fit's model.pt
+python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml              # fit once, 50 epochs, seed 0 (_seed1, _seed2: the other seeds)
+python -m epgnn.run configs/experiments/zonegat_seed0_finetuned.yaml    # fine-tuned every month, 8 passes per update; needs the fit's model.pt
 ```
 
-**Seeds.** Only the seed differs (`_seed1`, `_seed2`). Test MAE, seeds 0 / 1 / 2: fit once 15.37 / 15.67 / 15.44 (mean 15.49, standard deviation 0.15); fine-tuned with 8 passes 14.52 / 14.59 / 14.59 (mean 14.57, sd 0.04; validation 15.04 / 15.12 / 15.08). Fine-tuning shrinks the differences between seeds, so differences under about 0.1 between fine-tuned runs of one seed are noise.
+**Seeds.** Only the seed differs. Test MAE, seeds 0 / 1 / 2: fit once 15.37 / 15.67 / 15.44 (mean 15.49, standard deviation 0.15); fine-tuned with 8 passes 14.52 / 14.59 / 14.59 (mean 14.57, sd 0.04; validation 15.04 / 15.12 / 15.08). Fine-tuning shrinks the differences between seeds, so differences under about 0.1 between fine-tuned runs of one seed are noise.
 
 **Passes per monthly update.** The fine-tuning first made 2 passes over the 730-day window before each month. Arsen's study of update budgets (branch `experiments/gat-adaptation-results`, two-month updates) found 4 passes better than 2 (-0.08) and 8 a little better again (-0.04). The same here, on all three seeds from the same fitted weights (only `rolling.epochs` differs). The 2- and 4-pass runs (`_rolling`, `_rolling_e4`) are on branch `experiments_finetune_passes`.
 

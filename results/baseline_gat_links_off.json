@@ -1,5 +1,6 @@
 {
-  "name": "c3_gat_hourmix_self",
+  "name": "baseline_gat_links_off",
+  "renamed_from": "c3_gat_hourmix_self",
   "config": {
     "model": "gat",
     "feature_set": "own",
@@ -26,7 +27,7 @@
     "spread_weight": 0.5,
     "seed": 0,
     "device": "cpu",
-    "name": "c3_gat_hourmix_self"
+    "name": "baseline_gat_links_off"
   },
   "metrics": {
     "val": {

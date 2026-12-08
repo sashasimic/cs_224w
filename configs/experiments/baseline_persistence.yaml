@@ -1,0 +1,4 @@
+# Baseline: weekly persistence, the price of the same hour one week earlier. Every run's relative MAE
+# (rel_mae) is measured against it. (Formerly c1_persistence.)
+model: persistence
+eval_splits: [val, test]

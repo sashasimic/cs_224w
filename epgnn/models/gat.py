@@ -1,5 +1,5 @@
 """Checkpoint 3: GRU + GATv2 over the zone graph. The project's best model is one configuration of it
-(configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45.yaml); the flow-based constraint forms and the link
+(configs/experiments/zonegat_seed0_fit.yaml); the flow-based constraint forms and the link
 capacity are on branch experiments_constraints.
 
 One graph per delivery hour:

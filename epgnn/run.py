@@ -1,6 +1,6 @@
 """Run one experiment from a YAML config and write its results.
 
-    python -m epgnn.run configs/experiments/c1_persistence.yaml
+    python -m epgnn.run configs/experiments/baseline_persistence.yaml
 
 Config:
   name          run id (defaults to the file stem)

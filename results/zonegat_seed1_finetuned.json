@@ -1,5 +1,6 @@
 {
-  "name": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1_rolling_e8",
+  "name": "zonegat_seed1_finetuned",
+  "renamed_from": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1_rolling_e8",
   "config": {
     "model": "gat",
     "feature_set": "own_asof+engineered+jao_lag24+ws_lag24+gfs",
@@ -20,7 +21,7 @@
       "val",
       "test"
     ],
-    "init_from": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1",
+    "init_from": "zonegat_seed1_fit",
     "rolling": {
       "window_days": 730,
       "epochs": 8,
@@ -34,7 +35,7 @@
     "spread_weight": 0.5,
     "seed": 1,
     "device": "cpu",
-    "name": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1_rolling_e8"
+    "name": "zonegat_seed1_finetuned"
   },
   "metrics": {
     "val": {
@@ -116,7 +117,7 @@
   },
   "info": {
     "epochs": 0,
-    "init_from": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1",
+    "init_from": "zonegat_seed1_fit",
     "n_params": 123393,
     "graph": "interconnects",
     "links": 180,

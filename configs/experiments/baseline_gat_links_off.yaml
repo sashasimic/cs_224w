@@ -1,9 +1,8 @@
-# Control for c3_gat_hourmix: identical, but the interconnector links are rewired at random. Every zone keeps its
-# number of links and links stay two-way, so only which zones are connected changes. (c3_gat_hourmix - this) is the
-# value of the real grid layout.
+# Control for baseline_gat: identical layers and weights, but every zone attends only to itself (no links).
+# (baseline_gat - this) is the value of the connections alone. (Formerly c3_gat_hourmix_self.)
 model: gat
 feature_set: own
-graph: shuffled
+graph: self
 history_window: 168
 hidden: 64
 mlp_hidden: 128

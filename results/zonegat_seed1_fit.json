@@ -1,5 +1,6 @@
 {
-  "name": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1",
+  "name": "zonegat_seed1_fit",
+  "renamed_from": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1",
   "config": {
     "model": "gat",
     "feature_set": "own_asof+engineered+jao_lag24+ws_lag24+gfs",
@@ -27,7 +28,7 @@
     "spread_weight": 0.5,
     "seed": 1,
     "device": "cpu",
-    "name": "c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1"
+    "name": "zonegat_seed1_fit"
   },
   "metrics": {
     "val": {

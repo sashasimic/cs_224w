@@ -1,7 +1,8 @@
-# Checkpoint 1b: per-zone XGBoost on the zone's own gate-closure features.
+# Baseline: baseline_xgb_zone plus the neighbours' inputs (mean over interconnected zones).
+# (Formerly c2_xgb_neighbours.)
 model: xgb
 feature_set: own
-neighbours: false
+neighbours: true
 per_zone: true
 fit_splits: [pretrain, train]
 eval_splits: [val, test]

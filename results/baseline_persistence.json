@@ -1,5 +1,6 @@
 {
-  "name": "c1_persistence",
+  "name": "baseline_persistence",
+  "renamed_from": "c1_persistence",
   "config": {
     "model": "persistence",
     "eval_splits": [
