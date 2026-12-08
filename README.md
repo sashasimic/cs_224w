@@ -322,10 +322,10 @@ Fit once (seed 0, 50 epochs, `patience: 50`):
 |---|---|---|---|---|---|
 | `e50` | no constraints, no wind and solar (from above) | 17.40 | 18.71 | 20.82 | 14.23 |
 | `jao24` | the best model: six constraint summaries (from above) | 17.10 | 17.80 | 19.30 | 14.19 |
-| `ws24` | `e50` + the forecast of the same hour one day earlier | 16.99 | 17.50 | 19.02 | 14.10 |
+| `ws24` (branch `experiments_windsolar`) | `e50` + the forecast of the same hour one day earlier | 16.99 | 17.50 | 19.02 | 14.10 |
 | `jao24_ws24` | `jao24` + the forecast of the same hour one day earlier | 17.10 | 17.31 | 18.62 | 14.11 |
-| `ws` | `e50` + the forecast of the delivery hour | 14.55 | 16.30 | 17.56 | 13.15 |
-| `jao24_ws` | `jao24` + the forecast of the delivery hour | 14.53 | **15.37** | 16.04 | 12.98 |
+| `ws` (branch `experiments_windsolar`) | `e50` + the forecast of the delivery hour | 14.55 | 16.30 | 17.56 | 13.15 |
+| `jao24_ws` (branch `experiments_windsolar`) | `jao24` + the forecast of the delivery hour | 14.53 | **15.37** | 16.04 | 12.98 |
 | `cnode_ws` (branch `experiments_constraints`) | constraint nodes (`cnode`) + the forecast of the delivery hour | 14.52 | 16.47 | 17.98 | 13.45 |
 
 Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-tuning):
@@ -334,10 +334,10 @@ Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-t
 |---|---|---|---|---|---|
 | `rolling` | `e50` fine-tuned (from above) | 17.14 | 16.92 | 18.02 | 13.56 |
 | `jao24_rolling` | `jao24` fine-tuned (from above) | 17.04 | 16.82 | 17.88 | 13.57 |
-| `ws24_rolling` | `ws24` fine-tuned | 16.92 | 16.64 | 17.59 | 13.50 |
+| `ws24_rolling` (branch `experiments_windsolar`) | `ws24` fine-tuned | 16.92 | 16.64 | 17.59 | 13.50 |
 | `jao24_ws24_rolling` | `jao24_ws24` fine-tuned | 16.94 | 16.65 | 17.65 | 13.55 |
-| `ws_rolling` | `ws` fine-tuned | 14.31 | 14.25 | 14.57 | 12.33 |
-| `jao24_ws_rolling` | `jao24_ws` fine-tuned | 14.30 | 14.15 | 14.54 | 12.34 |
+| `ws_rolling` (branch `experiments_windsolar`) | `ws` fine-tuned | 14.31 | 14.25 | 14.57 | 12.33 |
+| `jao24_ws_rolling` (branch `experiments_windsolar`) | `jao24_ws` fine-tuned | 14.30 | 14.15 | 14.54 | 12.34 |
 | `cnode_ws_rolling` (branch `experiments_constraints`) | `cnode_ws` fine-tuned | 14.29 | **14.12** | 14.41 | 12.33 |
 
 Differences in test MAE, with a 95% interval from a paired bootstrap over calendar weeks. Negative is better.
