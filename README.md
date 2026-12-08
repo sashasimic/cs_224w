@@ -10,26 +10,7 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 
 **Best model: ZoneGAT** ([epgnn/models/gat.py](epgnn/models/gat.py), config [zonegat_seed0_fit.yaml](configs/experiments/zonegat_seed0_fit.yaml)). It is built in three stages:
 
-```mermaid
-flowchart LR
-    subgraph pre ["1. Pre-processing"]
-        hist["Last 168 hours<br/>(8 columns)"] --> gru["GRU"]
-        day["Inputs for each hour of day D<br/>(50 columns)"] --> enc["Linear"]
-        gru --> enc
-        gru --> mixer["Bidirectional GRU<br/>across the 25 hours"]
-        day -.->|known at the cutoff| mixer
-        enc --> add(("+"))
-        mixer --> add
-    end
-    subgraph mp ["2. Message passing (2 layers)"]
-        gat["GATv2, 4 heads,<br/>over the interconnectors"] --> ffn["Feed-forward"]
-    end
-    subgraph post ["3. Post-processing"]
-        mlp["MLP"] --> out["Price change on last week,<br/>for every zone and hour"]
-    end
-    add --> gat
-    ffn --> mlp
-```
+![ZoneGAT in three stages: pre-processing, message passing over the interconnectors, post-processing](docs/zonegat.svg)
 
 - **1. Pre-processing: node features.** A GRU reads each zone's last 168 hours. Joined with that hour's inputs for day D, this gives every zone a node embedding for every delivery hour. A bidirectional GRU then runs across the 25 delivery-hour slots of day D (25 so that the day of the autumn clock change fits), so each hour also sees the rest of the day.
 - **2. Message passing.** Two GATv2 layers, with 4 heads, pass messages over the interconnectors, on one graph per delivery hour. A batch of days is one large graph made of all its hour snapshots, as in PyG's graph mini-batching.
@@ -70,6 +51,7 @@ Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgn
 | `epgnn/evaluation/` | Scores every forecast in the same way (MAE, RMSE, error relative to persistence, spread error). |
 | `results/` | The scores of every run, one JSON file each. They are in git, so the numbers can be read without running anything. |
 | `tests/` | Automatic checks (pytest): no input comes from after the forecast cutoff, the graph controls work as intended, fine-tuning never trains on the month it forecasts, and prepared data is reused only when it is up to date. |
+| `docs/` | The model diagram shown in this README (`zonegat.svg`). |
 | `scripts/` | Tools run by hand: downloading and uploading the datasets (`datasets.py`) and two leak audits. |
 | `datasets/` | Step 1 downloads the data tables here. The dataset documentation is in git; the data files are not. |
 | `prepared/` | Step 2 saves the prepared model inputs here, so that later runs can reuse them. Not in git. |
@@ -225,6 +207,7 @@ cs_224w/
 │       └── metrics.py           #   MAE, RMSE, MAE relative to persistence, spread MAE and F1, per slice; one scorer for every run
 ├── results/                     # one JSON per run: metrics by split and slice, config, data versions, git commit
 ├── datasets/                    # the dataset docs (schema, cleaning, caveats); the data files land here on pull
+├── docs/                        # zonegat.svg, the model diagram in this README
 ├── tests/                       # pytest: no input from after the cutoff, graph controls, fine-tuning schedule, prepared data
 └── scripts/                     # run by hand; no model code
     ├── datasets.py              #   pull / status / push / clean for the versioned datasets in the bucket
