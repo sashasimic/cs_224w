@@ -16,14 +16,7 @@ model = [
   "torch>=2.7",
   "torch_geometric>=2.6",
   "xgboost",
-  "scikit-learn",
-  "networkx",
-  "matplotlib",
   "pyyaml",
-]
-# The ENTSO-E API client: only scripts/datasets/pull_entsoe_extra.py needs it.
-download = [
-  "entsoe-py",
 ]
 
 [tool.mypy]

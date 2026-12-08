@@ -24,7 +24,6 @@ cs_224w/
 ├── epgnn/                   # the package ("electricity price GNN")
 │   ├── paths.py             # dataset_path(name, file): resolves datasets/<stem>_<version>.<ext>
 │   ├── splits.py            # reads configs/splits.json; split_of(delivery_day)
-│   ├── zones.py             # zone codes and the ENTSO-E mapping (used by the build scripts)
 │   ├── data/                # shared data layer: every model reads through here
 │   │   ├── tables.py        #   load the pinned tables, cached
 │   │   ├── features.py      #   named feature sets + the gate-closure rule (what day D may see)
@@ -43,9 +42,7 @@ cs_224w/
 │   └── rolling.py           # monthly fine-tuning over the eval period (config key rolling of the gat model)
 ├── scripts/
 │   └── datasets/            # dataset tools, run by hand; nothing here is model code
-│       ├── datasets.py      #   pull / push / status / clean for versioned datasets
-│       ├── build_agg_zones_hourly.py       #   prices + load + weather -> one row per (zone, hour)
-│       └── build_agg_zone_edges_hourly.py  #   physical flows -> one row per (zone_from, zone_to, hour)
+│       └── datasets.py      #   pull / push / status / clean for versioned datasets
 ├── results/                 # one JSON per run: metrics by split and slice, config, data versions, commit (tracked)
 ├── runs/                    # predictions and checkpoints per run (gitignored)
 ├── datasets/                # pulled from GCS: data files AND their docs,
@@ -59,7 +56,7 @@ cs_224w/
 
 ```bash
 # Python deps
-pip install -e ".[model]"            # pandas, pyarrow, GCS client, torch, torch_geometric, xgboost, ...
+pip install -e ".[model]"            # pandas, pyarrow, GCS client, torch, torch_geometric, xgboost, pyyaml
 
 # Google Cloud SDK, then log in with the Google account that has bucket access
 brew install --cask google-cloud-sdk          # macOS; cloud.google.com/sdk for others
@@ -321,8 +318,8 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 | `constraints_hourly` | v1.0 | per (constraint, hour): Core flow-based constraints with margins and PTDFs, 6,322 constraints, Jun 2022 – Oct 2026; from Sophie-An's pipeline, pinned on branch `experiments_constraints` |
 | `constraint_catalog` | v1.0 | one row per Core constraint; from the same pipeline, pinned on branch `experiments_constraints` |
 | `jao_cnec_hourly` | v1.0 | JAO physical constraints per hour with RAM, Fmax and PTDF per zone (constraint nodes), May 2015 – Oct 2026; built from Arsen's raw bundle (the build script is on branch `experiments_constraints`) |
-| `agg_zones_hourly` | v1.0 | our own join of prices + load + weather per (zone, hour), 44 zones; built by `scripts/datasets/build_agg_zones_hourly.py` (cross-check for `zone_nodes_hourly`) |
-| `agg_zone_edges_hourly` | v1.0 | our own flows per (zone_from, zone_to, hour), 174 directed pairs; built by `scripts/datasets/build_agg_zone_edges_hourly.py` (cross-check for `zone_edges_hourly`) |
+| `agg_zones_hourly` | v1.0 | our own join of prices + load + weather per (zone, hour), 44 zones; built by our own scripts, removed from `main` (they are in git history, e.g. tag `pre-cleanup`) (cross-check for `zone_nodes_hourly`) |
+| `agg_zone_edges_hourly` | v1.0 | our own flows per (zone_from, zone_to, hour), 174 directed pairs; built by our own scripts, removed from `main` (they are in git history, e.g. tag `pre-cleanup`) (cross-check for `zone_edges_hourly`) |
 
 Each has a doc next to it in the bucket (`<dataset>.md`), pulled with the data; the docs are the reference for schema, cleaning rules, known gaps and how the tables were derived from each other.
 
