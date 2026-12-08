@@ -152,8 +152,8 @@ Each feature exists in two versions, and the difference is the point of this sub
 
 ```bash
 scripts/datasets/datasets.py pull                                                       # zone_features_hourly v1.1 is pinned on this branch
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24.yaml             # fit once, 50 epochs
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
 
 Fit once (seed 0, 50 epochs, `patience: 50`):
@@ -163,7 +163,7 @@ Fit once (seed 0, 50 epochs, `patience: 50`):
 | `e50` (branch `experiments_misc_explorations`) | no constraints, no wind and solar | 17.40 | 18.71 | 20.82 | 14.23 |
 | `jao24` (branch `experiments_misc_explorations`) | the then-best model: six constraint summaries | 17.10 | 17.80 | 19.30 | 14.19 |
 | `ws24` (branch `experiments_windsolar`) | `e50` + the forecast of the same hour one day earlier | 16.99 | 17.50 | 19.02 | 14.10 |
-| `jao24_ws24` | `jao24` + the forecast of the same hour one day earlier | 17.10 | 17.31 | 18.62 | 14.11 |
+| `jao24_ws24` (branch `experiments_bestmodel_ablations`) | `jao24` + the forecast of the same hour one day earlier | 17.10 | 17.31 | 18.62 | 14.11 |
 | `ws` (branch `experiments_windsolar`) | `e50` + the forecast of the delivery hour | 14.55 | 16.30 | 17.56 | 13.15 |
 | `jao24_ws` (branch `experiments_windsolar`) | `jao24` + the forecast of the delivery hour | 14.53 | **15.37** | 16.04 | 12.98 |
 | `cnode_ws` (branch `experiments_constraints`) | constraint nodes (`cnode`) + the forecast of the delivery hour | 14.52 | 16.47 | 17.98 | 13.45 |
@@ -175,7 +175,7 @@ Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-t
 | `rolling` (branch `experiments_misc_explorations`) | `e50` fine-tuned | 17.14 | 16.92 | 18.02 | 13.56 |
 | `jao24_rolling` (branch `experiments_misc_explorations`) | `jao24` fine-tuned | 17.04 | 16.82 | 17.88 | 13.57 |
 | `ws24_rolling` (branch `experiments_windsolar`) | `ws24` fine-tuned | 16.92 | 16.64 | 17.59 | 13.50 |
-| `jao24_ws24_rolling` | `jao24_ws24` fine-tuned | 16.94 | 16.65 | 17.65 | 13.55 |
+| `jao24_ws24_rolling` (branch `experiments_bestmodel_ablations`) | `jao24_ws24` fine-tuned | 16.94 | 16.65 | 17.65 | 13.55 |
 | `ws_rolling` (branch `experiments_windsolar`) | `ws` fine-tuned | 14.31 | 14.25 | 14.57 | 12.33 |
 | `jao24_ws_rolling` (branch `experiments_windsolar`) | `jao24_ws` fine-tuned | 14.30 | 14.15 | 14.54 | 12.34 |
 | `cnode_ws_rolling` (branch `experiments_constraints`) | `cnode_ws` fine-tuned | 14.29 | **14.12** | 14.41 | 12.33 |
@@ -209,8 +209,8 @@ The wind and solar forecasts of the delivery hour are worth about 2.4 to 2.7 EUR
 
 ```bash
 scripts/datasets/datasets.py pull                                                        # zone_features_hourly v1.4 holds the gfs_* columns
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45.yaml             # fit once, 50 epochs
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45.yaml             # fit once, 50 epochs; on branch experiments_bestmodel_ablations
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt; on branch experiments_bestmodel_ablations
 ```
 
 The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) read `zone_features_hourly` v1.3, which `main` does not pin; their configs and results are on branch `experiments_gfs10`. Two differences are given for each run: to the best model trained the same way (`jao24`, test 17.80, for a run fit once; `jao24_rolling`, 16.82, for a fine-tuned run), and to the same model without the morning weather, which is the effect of the weather alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
@@ -219,8 +219,8 @@ The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) read `zone_fea
 |---|---|---|---|---|---|---|---|---|
 | `gfs` (branch `experiments_gfs10`) | `e50` (no constraints) + morning weather | 10 | 15.87 | 16.40 | 17.36 | 13.51 | -1.40 [-1.61, -1.20] | -2.31 [-2.68, -1.94] |
 | `jao24_gfs` (branch `experiments_gfs10`) | `jao24` (the best model) + morning weather | 10 | 15.75 | 16.63 | 17.59 | 13.79 | -1.17 [-1.36, -0.97] | -1.17 [-1.36, -0.97] |
-| `gfs45` | `e50` + morning weather | 45 | 15.39 | 15.75 | 16.83 | 13.37 | -2.05 [-2.35, -1.78] | -2.96 [-3.36, -2.57] |
-| `jao24_gfs45` | `jao24` + morning weather | 45 | 15.45 | 16.29 | 17.87 | 13.61 | -1.51 [-1.88, -1.11] | -1.51 [-1.88, -1.11] |
+| `gfs45` (branch `experiments_bestmodel_ablations`) | `e50` + morning weather | 45 | 15.39 | 15.75 | 16.83 | 13.37 | -2.05 [-2.35, -1.78] | -2.96 [-3.36, -2.57] |
+| `jao24_gfs45` (branch `experiments_bestmodel_ablations`) | `jao24` + morning weather | 45 | 15.45 | 16.29 | 17.87 | 13.61 | -1.51 [-1.88, -1.11] | -1.51 [-1.88, -1.11] |
 | `jao24_ws24_gfs45` | `jao24_ws24` (+ the wind and solar forecast of one day earlier) + morning weather | 45 | 15.29 | 15.37 | 16.34 | 13.27 | -2.43 [-2.74, -2.12] | -1.93 [-2.22, -1.66] |
 
 Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
@@ -228,8 +228,8 @@ Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
 | Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
 |---|---|---|---|---|---|---|---|---|
 | `jao24_gfs_rolling` (branch `experiments_gfs10`) | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
-| `gfs45_rolling` | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
-| `jao24_gfs45_rolling` | `jao24_gfs45` fine-tuned | 45 | 15.20 | 14.89 | 15.51 | 12.80 | -1.93 [-2.16, -1.69] | -1.93 [-2.16, -1.69] |
+| `gfs45_rolling` (branch `experiments_bestmodel_ablations`) | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
+| `jao24_gfs45_rolling` (branch `experiments_bestmodel_ablations`) | `jao24_gfs45` fine-tuned | 45 | 15.20 | 14.89 | 15.51 | 12.80 | -1.93 [-2.16, -1.69] | -1.93 [-2.16, -1.69] |
 | `jao24_ws24_gfs45_rolling` (branch `experiments_finetune_passes`) | `jao24_ws24_gfs45` fine-tuned | 45 | 15.08 | 14.64 | 15.40 | 12.75 | -2.18 [-2.42, -1.94] | -2.00 [-2.25, -1.76] |
 
 Result: the largest gain from any input so far, and the first that does not fade when the model is fine-tuned.
