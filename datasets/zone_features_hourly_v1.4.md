@@ -1,4 +1,4 @@
-# Zone features: engineered hourly inputs per bidding zone
+# Zone features: the hourly target and inputs per bidding zone
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Version | **v1.4** |
 | Bucket | `gs://cs224w-epgnn-datasets/zone_features_hourly/v1.4/` |
 | Local file(s) | `datasets/zone_features_hourly_v1.4.md`, `datasets/zone_features_hourly_v1.4.parquet` |
-| Source | `python -m epgnn.pipeline.build` (branch `skl`) from zone_nodes_hourly v1.0, zone_edges_hourly v1.0 and the Core JAO views (`jao_core_hourly_views`) |
+| Source | v1.0: Sophie-An's pipeline (`python -m epgnn.pipeline.build`, branch `skl`) on her base table `zone_nodes_hourly` v1.0, `zone_edges_hourly` v1.0 and the Core JAO views (`jao_core_hourly_views`); v1.1 to v1.4: columns added by Sasha's scripts (see the sections on each version) |
 
 Version history:
 
@@ -18,30 +18,203 @@ Version history:
 | v1.3 | v1.2 unchanged plus nine morning-weather columns (`gfs_*`), 97 columns; added outside the pipeline, see *What changed in v1.3* |
 | v1.4 | v1.3 with the nine morning-weather columns (`gfs_*`) rebuilt for all 45 zones (ten in v1.3), the other 88 columns unchanged, 97 columns; see *What changed in v1.4* |
 
-Read by `epgnn/pipeline/tensors.py` (all `gat_scope` runs), `epgnn/models/asof.py` (the `*_asof` baselines) and the figure scripts, as `features/v1/zone_features_hourly.parquet`.
+This description was revised on 7 Dec 2026 (the data file is unchanged): the column list now names all 97 columns,
+with their meaning, timing and coverage, and the description of the base columns, which was the doc of
+`zone_nodes_hourly` v1.0, is merged in.
 
-After `scripts/datasets/datasets.py pull`, link the three feature tables to where the code and figure scripts read them:
+**Reading it.** On branch `main` the model code reads it through `epgnn/data/tables.py`: `nodes()` returns the 27
+base columns, `engineered(cols)` any of the others, in the same row order. On branch `skl` it is read by
+`epgnn/pipeline/tensors.py` (all `gat_scope` runs), `epgnn/models/asof.py` (the `*_asof` baselines) and the figure
+scripts, as `features/v1/zone_features_hourly.parquet`; link it there after `scripts/datasets/datasets.py pull`:
 
 ```bash
 mkdir -p features/v1 && ln -sf ../../datasets/zone_features_hourly_v1.4.parquet features/v1/zone_features_hourly.parquet
 for f in constraints_hourly constraint_catalog; do ln -sf ../../datasets/${f}_v1.0.parquet features/v1/$f.parquet; done
 ```
 
-Rebuild instead with `PYTHONPATH=. python -m epgnn.pipeline.build` (needs the Core JAO views for the `jao_*` columns and the constraint tables; `--skip-jao` leaves them empty).
+Rebuild v1.0 with `PYTHONPATH=. python -m epgnn.pipeline.build` on branch `skl` (needs the Core JAO views for the
+`jao_*` columns and the constraint tables; `--skip-jao` leaves them empty).
+
+## The table
+
+One row per bidding zone and hour: 4,240,035 rows, 45 zones x 94,223 hours, a complete grid (every zone has every
+hour), sorted by `zone` then `ts_utc`. Key `ts_utc, zone`. The hours run from 31 Dec 2015 23:00 UTC, the first hour of
+delivery day 1 Jan 2016 in Brussels, to 30 Sep 2026 21:00 UTC. 97 columns.
+
+**Timing.** The forecast for delivery day D is made at the cutoff, 10:00 UTC on D-1. The last column of each table
+below says whether a column is known then for every hour of D:
+- **known**: may be a day-D input;
+- **outcome**: observed on day D itself; never a day-D input, but fine in a history window that ends at the cutoff;
+- **after the cutoff**: published or observed after the cutoff for some or all hours of D;
+- **conditional**: published before the cutoff by the source's schedule, but the table has no publication time.
+
+**Coverage** is the share of the 4,240,035 rows that have a value, where it is below 100%.
 
 ## Columns
 
-- **From zone_nodes_hourly:** `ts_utc, zone, price, has_price, load_fc`, same-hour weather, `net_import`, `n_presolved, min_ram_ratio`, lags, `in_core, split`.
-- **Calendar:** `delivery_date, hour_local, dow, month`, their sin/cos, `is_weekend`.
-- **Price history (known at the D-1 10:00 UTC cutoff):** `price_filled`, `price_wk_change`, `price_d1_{mean,min,max,std}`, `europe_price_lag24`, `price_lag24_vs_europe`, `nb_price_lag24` (interconnected neighbours' mean).
-- **Load:** `load_fc_lag168, load_fc_wk_change, load_fc_ramp, load_fc_day_rel`.
-- **Weather:** `*_lag48`, and `*_asof` (lag 24 when observed by the cutoff, else lag 48; the cutoff-safe set the models use). `heat_stress, low_wind`.
-- **Wind and solar forecasts (new in v1.1):** `ws_solar_share, ws_wind_share, ws_residual_rel, ws_res_share_wk_change, ws_nb_res_share, ws_europe_res_share` (the forecast for the hour itself: publication time unverified) and their `_lag24` versions. See *What changed in v1.1*.
-- **Generation outages (new in v1.2):** `outage_share, outage_load_rel, outage_wk_change, outage_forced_rel, outage_nuclear_rel, outage_fossil_rel, outage_hydro_rel, outage_nb_rel, outage_europe_rel`: capacity out as announced by the cutoff. See *What changed in v1.2*.
-- **Morning weather forecast (new in v1.3):** `gfs_temp, gfs_wind_cf, gfs_solar_cf, gfs_solar_share, gfs_wind_share, gfs_residual_rel, gfs_res_share_wk_change, gfs_nb_res_share, gfs_europe_res_share`: the NOAA GFS run of 00:00 UTC on D-1, all 45 zones from May 2021 (ten zones in v1.3). See *What changed in v1.3* and *What changed in v1.4*.
-- **JAO domain per Core zone (zone-to-rest PTDF >= 0.05):** `jao_n_exposed, jao_min_ram_exposed, jao_tightness, jao_amr_share_exposed, jao_min_ram_grid_exposed, jao_tightness_grid` (same day: outcomes, not inputs) and their `_lag24` versions (D-1 domain, used by the H2 zone-level arm). NaN outside Core and before 9 Jun 2022.
+### Keys and calendar (14)
 
-Each column's timing class (gate, past, outcome, unverified, static) is in `features/v1/feature_dictionary.csv` on branch `skl`.
+| Column | Meaning | Timing |
+|---|---|---|
+| `ts_utc` | start of the hour, UTC | known |
+| `zone` | bidding-zone code, e.g. `DE_LU`, `NO_2`, `IT_NORD` | known |
+| `delivery_date` | the Brussels calendar day the hour belongs to (YYYY-MM-DD): the day the auction prices | known |
+| `hour_local` | hour of the day in Brussels time, 0 to 23; a day has 23 or 25 hours at the clock changes | known |
+| `dow` | day of the week, 0 = Monday to 6 = Sunday | known |
+| `month` | month, 1 to 12 | known |
+| `hour_sin`, `hour_cos` | sin and cos of 2π · `hour_local` / 24 | known |
+| `dow_sin`, `dow_cos` | sin and cos of 2π · `dow` / 7 | known |
+| `month_sin`, `month_cos` | sin and cos of 2π · (`month` - 1) / 12 | known |
+| `is_weekend` | 1 on Saturday and Sunday (`dow` >= 5), else 0 | known |
+| `split` | `pretrain`, `train`, `val` or `test` by delivery day, written at build time; a label only: `configs/splits.json` defines the split | - |
+
+### Target (3)
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `price` | day-ahead price, EUR/MWh: **the target**. Null where invalid or where the zone has no price | outcome | 91% |
+| `has_price` | `price` is not null: the mask of every loss and score | outcome | |
+| `price_filled` | the price-lag inputs of this hour came from a gap fill | known | |
+
+### Prices of earlier days (10)
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `price_lag24` | price of 24 hours earlier (short gaps filled) | known: the D-1 auction was published on D-2 | 91% |
+| `price_lag168` | price of 168 hours (one week) earlier | known | 91% |
+| `price_wk_change` | `price_lag24` - `price_lag168` | known | 91% |
+| `price_d1_mean`, `price_d1_min`, `price_d1_max`, `price_d1_std` | mean, minimum, maximum and standard deviation of the day's `price_lag24` values: yesterday's prices. On the 25-hour day they include one price of day D itself; `epgnn/data/samples.py` rebuilds them from the 24 slots that read D-1 | known | 91% |
+| `europe_price_lag24` | mean of `price_lag24` over all zones at that hour | known | |
+| `price_lag24_vs_europe` | `price_lag24` - `europe_price_lag24` | known | 91% |
+| `nb_price_lag24` | mean of `price_lag24` over the zone's interconnected neighbours that have one | known | 98% |
+
+### Load forecast (5)
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `load_fc` | ENTSO-E's day-ahead load forecast, MW | known (published two hours before gate closure; ENTSO-E's update times are later than the delivery hours, so later revisions cannot be ruled out) | 97% |
+| `load_fc_lag168` | `load_fc` of 168 hours earlier | known | 97% |
+| `load_fc_wk_change` | `load_fc` / `load_fc_lag168` - 1 | known | 96% |
+| `load_fc_ramp` | `load_fc` - `load_fc` of one hour earlier | known | 97% |
+| `load_fc_day_rel` | `load_fc` / its mean over the delivery day | known | 97% |
+
+### Flows (2)
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `net_import` | physical imports minus exports with the other zones of the table, MW | outcome | 96% |
+| `net_import_lag48` | `net_import` of 48 hours earlier | known | 96% |
+
+### Observed weather (18)
+
+From PECD / ERA5 (`weather_hourly` v1.1), per zone and hour.
+
+| Column | Meaning | Timing |
+|---|---|---|
+| `temp_pw` | temperature, population-weighted, degrees Celsius | outcome (a day-D input only as a perfect-forecast ablation) |
+| `temp_anom` | temperature anomaly against the zone's normal | outcome |
+| `wind_cf`, `solar_cf` | wind and solar capacity factors | outcome |
+| `low_wind` | 0/1 low-wind flag | outcome |
+| `temp_pw_lag24`, `temp_anom_lag24`, `wind_cf_lag24`, `solar_cf_lag24` | the same of 24 hours earlier | after the cutoff for the hours of D after 10:00 UTC, whose value 24 hours earlier was observed after the cutoff |
+| `temp_pw_lag48`, `temp_anom_lag48`, `wind_cf_lag48`, `solar_cf_lag48` | the same of 48 hours earlier | known |
+| `temp_pw_asof`, `temp_anom_asof`, `wind_cf_asof`, `solar_cf_asof` | the 24-hour value where it was observed by the cutoff, else the 48-hour value: the last observation of that clock hour known at the cutoff | known |
+| `heat_stress` | max(`temp_anom_asof`, 0) | known |
+
+### Flow-based constraints of the Core region, from JAO (15)
+
+The 12 Core zones are AT, BE, CZ, DE_LU, FR, HR, HU, NL, PL, RO, SI and SK; the domain exists from 8 Jun 2022 22:00 UTC
+(the first hour of delivery day 9 Jun 2022). Every column but `in_core` is empty for the other 33 zones and before
+that date (about 11% of rows have a value). Five domain days of 2026 are missing.
+
+| Column | Meaning | Timing |
+|---|---|---|
+| `in_core` | the zone is one of the 12 Core zones | known |
+| `n_presolved`, `min_ram_ratio` | from the base table: the number of presolved constraints of the hour and their smallest RAM/Fmax. **Not zone-specific**: the relevance test is PTDF != 0, which nearly every constraint passes for every zone, so all Core zones get the same value in an hour; the count includes synthetic constraints | conditional (the domain of day D) |
+| `jao_n_exposed`, `jao_min_ram_exposed`, `jao_tightness`, `jao_amr_share_exposed`, `jao_min_ram_grid_exposed`, `jao_tightness_grid` | for each Core zone, over the constraints it loads (zone-to-rest PTDF of 0.05 or more in absolute value): how many; their smallest RAM/Fmax; their scarcity 1 - min(RAM/Fmax, 1), averaged with the PTDF as weight; the share whose margin was lifted by the minimum-RAM rule (AMR > 0); the smallest (RAM - AMR)/Fmax; the scarcity without the AMR | conditional: the domain of day D, published by JAO at 10:30 Brussels time on D-1 |
+| `jao_n_exposed_lag24`, `jao_min_ram_exposed_lag24`, `jao_tightness_lag24`, `jao_amr_share_exposed_lag24`, `jao_min_ram_grid_exposed_lag24`, `jao_tightness_grid_lag24` | the same six of 24 hours earlier: the domain of D-1 | known |
+
+### Wind and solar forecasts of ENTSO-E (12, from v1.1)
+
+Definitions and coverage are in *What changed in v1.1*.
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `ws_solar_share`, `ws_wind_share` | ENTSO-E's day-ahead solar and wind forecast, each over `load_fc` | after the cutoff (due by 18:00 Brussels time on D-1) | 78%, 88% |
+| `ws_residual_rel` | (`load_fc` - solar - wind) / the zone's mean `load_fc` over the previous 365 days | after the cutoff | 92% |
+| `ws_res_share_wk_change` | (solar + wind) / `load_fc` minus the same 168 hours earlier | after the cutoff | 92% |
+| `ws_nb_res_share` | (solar + wind) / `load_fc` averaged over the interconnected neighbours | after the cutoff | 97% |
+| `ws_europe_res_share` | sum of solar + wind over the sum of `load_fc` across all zones | after the cutoff | |
+| `ws_solar_share_lag24`, `ws_wind_share_lag24`, `ws_residual_rel_lag24`, `ws_res_share_wk_change_lag24`, `ws_nb_res_share_lag24`, `ws_europe_res_share_lag24` | the same six of 24 hours earlier: the forecast for D-1, due on the evening of D-2 | known | 78%, 88%, 91%, 92%, 97%, 100% |
+
+### Generation outages (9, from v1.2)
+
+Capacity out as announced by the cutoff, from every version of every ENTSO-E outage record published by 10:00 UTC on
+D-1. Definitions and coverage are in *What changed in v1.2*.
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `outage_share` | capacity out / installed capacity of the plants that report outages | known | 95% |
+| `outage_load_rel` | capacity out / the zone's mean `load_fc` over the previous 365 days | known | 92% |
+| `outage_wk_change` | `outage_load_rel` minus its value 168 hours earlier | known | 92% |
+| `outage_forced_rel`, `outage_nuclear_rel`, `outage_fossil_rel`, `outage_hydro_rel` | the forced part, and the part in nuclear, fossil and hydro plants, over the same normal load | known | 92% |
+| `outage_nb_rel` | `outage_load_rel` averaged over the interconnected neighbours | known | 97% |
+| `outage_europe_rel` | capacity out over normal load across all zones | known | 99% |
+
+### Morning weather forecast, NOAA GFS (9, from v1.3; all 45 zones from v1.4)
+
+The GFS run of 00:00 UTC on D-1, for the delivery hour, from May 2021. Definitions are in *What changed in v1.3*,
+coverage and the timing check in *What changed in v1.4*.
+
+| Column | Meaning | Timing | Coverage |
+|---|---|---|---|
+| `gfs_temp` | forecast temperature, degrees Celsius | known (1,976 of 1,978 runs were published before the cutoff) | 50% (all zones from May 2021) |
+| `gfs_wind_cf`, `gfs_solar_cf` | wind and solar estimate as a fraction of capacity | known | 50% |
+| `gfs_solar_share`, `gfs_wind_share` | solar and wind estimate in MW over `load_fc` | known | 45% |
+| `gfs_residual_rel` | (`load_fc` - solar - wind) / the zone's mean `load_fc` over the previous 365 days | known | 47% |
+| `gfs_res_share_wk_change` | (solar + wind) / `load_fc` minus the same 168 hours earlier | known | 47% |
+| `gfs_nb_res_share` | (solar + wind) / `load_fc` averaged over the neighbours that have a value | known | 48% |
+| `gfs_europe_res_share` | sum of solar + wind over the sum of `load_fc` across the zones that have a value | known | 50% |
+
+## How the base columns were built
+
+The 27 columns of `zone_nodes_hourly` v1.0 (`ts_utc` to `split` in the file's column order) are that table, copied
+unchanged into every version of this one. Sophie-An built it with `build_model_dataset.py` from ENTSO-E v1.2 (prices,
+load forecast, physical flows), `weather_hourly` v1.1 (PECD / ERA5, 45 zones) and the Core JAO views. ENTSO-E v1.2
+runs to 31 Oct 2026 and JAO to 29 Oct 2026, but the weather ends on 30 Sep 2026, and so does the table.
+
+**How the zones were mapped.**
+- `DE_LU` carries the DE-AT-LU price and flows before 1 Oct 2018; `AT` has no price before that date.
+- `DE_LU` load before the split is Germany + Luxembourg (the country series for the whole period).
+- `IE_SEM` load falls back to Ireland + Northern Ireland where the bidding-zone series is missing.
+- The JAO hub `DE` is `DE_LU`; the ALEGrO virtual hubs (ALBE, ALDE) are dropped.
+- Italian virtual and pre-2021 zones (Rossano, Brindisi, Foggia, Priolo, the North-XX zones, SACOAC, SACODC) are
+  dropped. `IT_CALA` became a bidding zone only in 2021: it has weather before then but no prices.
+- `BA` has inputs and links but no price series at all.
+
+**Known gaps.**
+- Prices exist for part of the period only: GB until Dec 2020, AT from Oct 2018, HR from Oct 2017, BG from Nov 2016,
+  RS from Dec 2016, IT_CALA from 2021, ME and MK from 2023.
+- Load is missing for GB after mid-2021, and for IE_SEM mostly after mid-2021 and entirely from Oct 2025 (a gap in
+  the ENTSO-E source).
+- JAO: Core only, from 9 Jun 2022; five domain days of 2026 are missing (about 98.6% of Core zone-hours from Oct 2025
+  have a domain); published net-position bounds were not acquired.
+- Southern Norway: NO_1, NO_2 and NO_5 have identical weather; the source has one zone covering all three.
+- 15-minute prices: from 1 Oct 2025 each hourly price is the mean of four 15-minute prices (done in ENTSO-E v1.2);
+  Italy and IE_SEM have 1 to 2 masked days. The price distribution may shift at that date, so report test errors
+  before and after it.
+- ENTSO-E v1.2 against v1.1: prices are identical; RS load changed on two days in July 2022, and a few hundred hours of
+  Balkan physical flows changed, which moves `net_import` for 8 zones in 863 hours.
+
+**Lags and the split.** Lag columns at the start of a split read the end of the one before: that is past data, not
+leakage, and each split can be used on its own. Normalisation statistics are fitted on the training rows only.
+
+**Checked against the `agg_*` datasets (6 Nov 2026).** Compared row by row with `agg_zones_hourly` v1.0 and
+`agg_zone_edges_hourly` v1.0, built independently from the same sources: `price`, `has_price`, `price_lag24`,
+`price_lag168` and all weather columns are identical (largest difference 1e-4, float32 rounding). `load_fc` equals
+the agg table for every zone except `DE_LU`, where this table uses Germany + Luxembourg for the whole period (the agg
+table uses the DE-AT-LU bidding-zone series before Oct 2018). `net_import` equals the flows recomputed from the agg
+edge table, except for HR, ME and RS, where this table also counts the borders with BA, which is a node here. The
+grid starts at 31 Dec 2015 23:00 UTC and ends at 30 Sep 2026 21:00 UTC, on Brussels delivery days.
 
 ## What changed in v1.1
 
