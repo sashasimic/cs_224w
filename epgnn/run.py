@@ -29,7 +29,7 @@ import yaml
 
 from epgnn import prepare as P
 from epgnn.evaluation import metrics
-from epgnn.paths import ROOT, manifest
+from epgnn.data.paths import ROOT, manifest
 
 # Config options whose code left main with their runs: {key: (value that means off, branch that has the code)}.
 MOVED = {

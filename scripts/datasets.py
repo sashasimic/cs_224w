@@ -8,7 +8,7 @@ Layout on disk:         datasets/<stem>_<version>.<ext>              e.g. weathe
 Staging for push:       staging/<dataset>/<file>                     data files and <dataset>.md, unversioned names
 Manifest (tracked):     configs/datasets.json                        which version of each dataset the code expects
 
-Code resolves paths with `epgnn.paths.dataset_path(name, filename)`, never by hand.
+Code resolves paths with `epgnn.data.paths.dataset_path(name, filename)`, never by hand.
 
 Usage:
     scripts/datasets.py pull                     # every dataset at the version pinned in the manifest
@@ -152,7 +152,7 @@ DOC_TEMPLATE = """# <title>
 | Source | <where the data comes from, period covered> |
 
 ```python
-from epgnn.paths import dataset_path
+from epgnn.data.paths import dataset_path
 df = pd.read_parquet(dataset_path("{name}", "{name}.parquet"))
 ```
 

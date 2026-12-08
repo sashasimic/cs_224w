@@ -6,7 +6,7 @@ config file is the source of truth, so the split can change without a rebuild.
 import json
 from functools import lru_cache
 
-from epgnn.paths import ROOT
+from epgnn.data.paths import ROOT
 
 CONFIG = ROOT / "configs" / "splits.json"
 

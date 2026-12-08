@@ -55,8 +55,8 @@ cs_224w/
 ├── epgnn/                       # the Python package ("electricity price GNN")
 │   ├── prepare.py               # step 2: python -m epgnn.prepare <config>, the arrays a run reads, into prepared/
 │   ├── run.py                   # step 3: python -m epgnn.run <config>, fit, forecast and score
-│   ├── paths.py                 # dataset_path(): finds datasets/<name>_<version>.<ext> from the manifest
 │   ├── data/                    # every model reads its data through here
+│   │   ├── paths.py             #   dataset_path(): finds datasets/<name>_<version>.<ext> from the manifest
 │   │   ├── tables.py            #   loads the pinned tables
 │   │   ├── splits.py            #   reads configs/splits.json
 │   │   ├── features.py          #   named feature sets, and the cutoff rule: which columns day D may see

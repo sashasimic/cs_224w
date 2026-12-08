@@ -1,6 +1,6 @@
 """Resolve dataset file paths from the manifest, so code never hardcodes a version.
 
-    from epgnn.paths import dataset_path
+    from epgnn.data.paths import dataset_path
     prices = pd.read_parquet(dataset_path("entsoe_prices", "entsoe_prices.parquet"))
     # -> datasets/entsoe_prices_v1.1.parquet
 
@@ -10,7 +10,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]          # the repo folder (this file is epgnn/data/paths.py)
 MANIFEST = ROOT / "configs" / "datasets.json"
 DATASETS = ROOT / "datasets"
 

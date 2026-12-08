@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from epgnn.paths import dataset_path
+from epgnn.data.paths import dataset_path
 
 # the columns of zone_nodes_hourly v1.0, in its order
 NODE_COLUMNS = ["ts_utc", "zone", "delivery_date", "hour_local", "dow", "month", "price", "price_filled", "load_fc",

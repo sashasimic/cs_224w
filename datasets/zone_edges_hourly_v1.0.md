@@ -9,7 +9,7 @@
 | Source | built by Sophie-An's `build_model_dataset.py` from ENTSO-E v1.2 (prices, load forecast, physical flows), weather_hourly v1.1 (PECD/ERA5, 45 zones) and the Core-only JAO views (`jao_core_hourly_views`) |
 
 ```python
-from epgnn.paths import dataset_path
+from epgnn.data.paths import dataset_path
 df = pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"))
 ```
 

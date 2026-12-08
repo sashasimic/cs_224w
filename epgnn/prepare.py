@@ -34,7 +34,7 @@ import yaml
 
 from epgnn.data import samples as S
 from epgnn.data.splits import splits
-from epgnn.paths import ROOT, manifest
+from epgnn.data.paths import ROOT, manifest
 
 PREPARED = ROOT / "prepared"
 SAMPLE_FIELDS = ("zone", "day", "y", "mask", "hours")

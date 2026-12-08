@@ -19,7 +19,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from epgnn.paths import ROOT
+from epgnn.data.paths import ROOT
 from epgnn.training.loss import masked_loss
 
 
