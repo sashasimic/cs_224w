@@ -38,26 +38,6 @@ Link features (edge_feats: flows, off by default): every link carries the lagged
                   message for that pair; a zone sums the messages of its links
 On the shuffled graph each link gets the feature series of a random real link.
 
-Output head (zone_head, "none" by default). By default every weight of the model is shared by all zones: a
-zone is told apart only by its inputs. zone_head gives each zone output weights of its own:
-  zone_head: linear   the head's two hidden layers stay shared, the last layer (128 -> 1) is one per zone
-  zone_head: mlp      the whole head (64 -> 128 -> 128 -> 1) is one per zone (ZoneHeads)
-The zone order is the sorted zone list, the same in training and evaluation.
-
-Structure variants (all off by default; the default model and its parameters are unchanged):
-  layers: 3             a third block, so a message can travel three links
-  post_mixer: bigru     a second cross-hour layer AFTER the graph blocks: per zone, a bidirectional GRU over the
-                        25 hours of the final states, added as a skip. What a zone learns from its neighbours at
-                        one hour then reaches its other hours. Allowed only when every day-D column is known at
-                        the cutoff (all of them read by the first cross-hour layer) and with no link
-                        inputs, so nothing observed after the cutoff can travel between hours
-                        (tests/test_structure_variants.py)
-  global_node: mean     a market-wide node in every block, beside the links: per (day, hour) snapshot the zones'
-                        normalised states are averaged, passed through a small network and handed back to every
-                        zone, which mixes it with its own state (a virtual node). Never mixes days or hours
-  pe_signs: fixed       with zone_pe: k, the Laplacian position with a fixed sign per eigenvector and no random
-                        flips in training (epgnn.data.graph.laplacian_pe); "random" (default) flips them
-
 Monthly fine-tuning (rolling, off by default; epgnn.rolling): after the fit, the eval splits are forecast one
 calendar month at a time and the model is trained a little further before each month on the days just before
 it. The forecasts returned are then the rolling ones; those of the initial fit are saved as
@@ -67,9 +47,9 @@ runs/<name>/pred_<split>_static.npy and scored in info["static_metrics"].
                       recomputed from the fit splits, as in that run)
 
 Config keys: as gru_mlp plus graph, graph_seed (seed of the shuffled graph; the model seed by default),
-heads (4), layers (2), ffn_mult (2), zone_pe (0), pe_signs ("random"), hour_mixer ("none"), mixer_inputs ("known"),
-post_mixer ("none"), global_node ("none"),
-edge_feats ("none"), message ("gat"), zone_head ("none"), rolling (off), init_from.
+heads (4), layers (2), ffn_mult (2), zone_pe (0), hour_mixer ("none"), mixer_inputs ("known"),
+edge_feats ("none"), message ("gat"), rolling (off), init_from. The structure variants and per-zone output heads
+are on branch experiments_architecture.
 A longer history is just history_window (168 by default): the window still ends at the cutoff and only
 reaches further back.
 """
@@ -127,7 +107,7 @@ class Block(nn.Module):
     """
 
     def __init__(self, hidden: int, heads: int, dropout: float, use_zz: bool, ffn_mult: int = 2,
-                 edge_dim: int = 0, message: str = "gat", glob: bool = False) -> None:
+                 edge_dim: int = 0, message: str = "gat") -> None:
         super().__init__()
         self.ln_u = nn.LayerNorm(hidden)
         self.zz: nn.Module | None = None
@@ -142,97 +122,33 @@ class Block(nn.Module):
         self.ffn = nn.Sequential(nn.Linear(hidden, ffn_mult * hidden), nn.ELU(), nn.Dropout(dropout),
                                  nn.Linear(ffn_mult * hidden, hidden))
         self.drop = nn.Dropout(dropout)
-        self.glob: nn.Module | None = None                     # global_node: the market-wide node (module doc)
-        if glob:
-            self.ln_g = nn.LayerNorm(hidden)
-            self.glob = nn.Sequential(nn.Linear(hidden, ffn_mult * hidden), nn.ELU(), nn.Linear(ffn_mult * hidden, hidden))
-            self.glob_out = nn.Linear(2 * hidden, hidden)
 
-    def forward(self, u: torch.Tensor, edge_index: torch.Tensor | None, edge_attr: torch.Tensor | None = None,
-                n_zones: int = 0) -> torch.Tensor:
-        """n_zones (global_node only): zones per snapshot; the rows of u are snapshot-major, so rows
-        s*Z .. s*Z+Z-1 are snapshot s."""
+    def forward(self, u: torch.Tensor, edge_index: torch.Tensor | None, edge_attr: torch.Tensor | None = None) -> torch.Tensor:
         if self.zz is not None:
             un = self.ln_u(u)
             u = u + self.drop(self.zz(un, edge_index) if edge_attr is None else self.zz(un, edge_index, edge_attr))
-        if self.glob is not None:                                     # one mean per snapshot: never across days or hours
-            assert n_zones > 0 and u.shape[0] % n_zones == 0
-            un = self.ln_g(u).reshape(-1, n_zones, u.shape[-1])
-            g = self.glob(un.mean(dim=1, keepdim=True)).expand(-1, n_zones, -1)
-            u = u + self.drop(self.glob_out(torch.cat([un, g], dim=-1))).reshape(u.shape)
         return u + self.drop(self.ffn(self.ln_ffn(u)))
-
-
-class ZoneHeads(nn.Module):
-    """One stack of linear layers per zone: layer k of zone z has its own weight (dims[k], dims[k+1]) and bias.
-    Input (N, Z, dims[0]) with the zones on the second axis, output (N, Z, dims[-1]); zone z's output is
-    computed from zone z's input with zone z's weights only. ReLU between layers and dropout after the first,
-    as in the shared head; each layer starts like an nn.Linear of the same size."""
-
-    def __init__(self, n_zones: int, dims: list[int], dropout: float) -> None:
-        super().__init__()
-        self.w = nn.ParameterList(nn.Parameter(torch.empty(n_zones, a, b)) for a, b in zip(dims, dims[1:]))
-        self.b = nn.ParameterList(nn.Parameter(torch.empty(n_zones, b)) for b in dims[1:])
-        for w, b in zip(self.w, self.b):
-            bound = w.shape[1] ** -0.5
-            nn.init.uniform_(w, -bound, bound)
-            nn.init.uniform_(b, -bound, bound)
-        self.drop = nn.Dropout(dropout)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        last = len(self.w) - 1
-        for k, (w, b) in enumerate(zip(self.w, self.b)):
-            x = torch.einsum("nzi,zio->nzo", x, w) + b
-            if k < last:
-                x = torch.relu(x)
-                if k == 0:
-                    x = self.drop(x)
-        return x
 
 
 class ZoneGAT(nn.Module):
     def __init__(self, n_hist: int, n_day: int, hidden: int = 64, heads: int = 4, layers: int = 2,
                  mlp_hidden: int = 128, dropout: float = 0.1, use_zz: bool = True, ffn_mult: int = 2,
-                 n_pe: int = 0, mix_cols: list[int] | None = None, edge_dim: int = 0, message: str = "gat",
-                 zone_head: str = "none", n_zones: int = 0, post_mix: bool = False, global_node: bool = False,
-                 pe_flip: bool = True) -> None:
+                 n_pe: int = 0, mix_cols: list[int] | None = None, edge_dim: int = 0, message: str = "gat") -> None:
         super().__init__()
-        if zone_head not in ("none", "linear", "mlp"):
-            raise ValueError(f"unknown zone_head {zone_head!r}")
-        if zone_head != "none" and n_zones < 1:
-            raise ValueError("zone_head needs n_zones")
         self.edge_dim = edge_dim
         self.needs_batch = bool(edge_dim)                            # per-hour link inputs are looked up by the batch's hour index
         self.enc = HistoryGRU(n_hist, hidden)
-        self.n_pe, self.pe_flip = n_pe, pe_flip
+        self.n_pe = n_pe
         self.inp = nn.Linear(hidden + n_day + n_pe, hidden)          # embedding into the residual stream
         self.mix_cols = list(mix_cols or [])                         # day-D columns the cross-hour layer may read
         if self.mix_cols:
             self.mix_in = nn.Linear(hidden + len(self.mix_cols), hidden)
             self.mix = nn.GRU(hidden, hidden // 2, batch_first=True, bidirectional=True)
         self.drop = nn.Dropout(dropout)
-        self.layers = nn.ModuleList(Block(hidden, heads, dropout, use_zz, ffn_mult, edge_dim, message, glob=global_node) for _ in range(layers))
-        self.post_mix: nn.GRU | None = None                          # post_mixer: the second cross-hour layer (module doc)
-        if post_mix:
-            if len(self.mix_cols) != n_day:
-                raise ValueError("post_mixer needs every day-D column to be known at the cutoff and read by the "
-                                 "first cross-hour layer (hour_mixer: bigru, mixer_inputs: all, no lag-24 weather)")
-            if edge_dim:
-                raise ValueError("post_mixer is not allowed with link inputs")
-            self.ln_post = nn.LayerNorm(hidden)
-            self.post_mix = nn.GRU(hidden, hidden // 2, batch_first=True, bidirectional=True)
+        self.layers = nn.ModuleList(Block(hidden, heads, dropout, use_zz, ffn_mult, edge_dim, message) for _ in range(layers))
         self.ln_out = nn.LayerNorm(hidden)                           # pre-norm stacks end with a norm
-        self.zone_out: ZoneHeads | None = None
-        if zone_head == "none":                                      # one head shared by all zones
-            self.head: nn.Module = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
-                                                 nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
-        elif zone_head == "linear":                                  # shared hidden layers, last layer per zone
-            self.head = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
-                                      nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU())
-            self.zone_out = ZoneHeads(n_zones, [mlp_hidden, 1], dropout)
-        else:                                                        # the whole head per zone
-            self.head = nn.Identity()
-            self.zone_out = ZoneHeads(n_zones, [hidden, mlp_hidden, mlp_hidden, 1], dropout)
+        self.head = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),   # one head shared by all zones
+                                  nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
 
     def forward(self, hist: torch.Tensor, xday: torch.Tensor, extra: dict, batch: dict | None = None) -> torch.Tensor:
         B, Z, H, _ = xday.shape
@@ -241,7 +157,7 @@ class ZoneGAT(nn.Module):
         parts = [h, xday]
         if self.n_pe:
             pe = extra["zone_pe"]                                                       # (Z, k)
-            if self.training and self.pe_flip:    # eigenvector signs are arbitrary: flip each one at random (lecture 8)
+            if self.training:                     # eigenvector signs are arbitrary: flip each one at random (lecture 8)
                 pe = pe * (torch.randint(0, 2, (1, pe.shape[1]), device=dev) * 2 - 1)
             parts.append(pe[None, :, None, :].expand(B, -1, H, -1))
         u = self.inp(torch.cat(parts, dim=-1))                                        # (B, Z, H, hidden)
@@ -265,14 +181,8 @@ class ZoneGAT(nn.Module):
             ea = extra["edge_x"][hidx.clamp(min=0)] * (hidx >= 0)[..., None, None]     # (B, H, E, F)
             edge_attr = ea.reshape(B * H * zz.shape[1], -1)                            # same order as edge_index
         for layer in self.layers:
-            u = layer(u, edge_index, edge_attr, Z)
-        if self.post_mix is not None:       # per zone and day, over its H hours: (B, H, Z) rows -> (B*Z, H) sequences
-            seq = self.ln_post(u).reshape(B, H, Z, -1).permute(0, 2, 1, 3).reshape(B * Z, H, -1)
-            mixed, _ = self.post_mix(seq)
-            u = u + self.drop(mixed.reshape(B, Z, H, -1).permute(0, 2, 1, 3).reshape(B * H * Z, -1))
+            u = layer(u, edge_index, edge_attr)
         out = self.head(self.ln_out(u))
-        if self.zone_out is not None:                                # nodes are snapshot-major: (B*H, Z, .)
-            out = self.zone_out(out.reshape(B * H, Z, -1))
         return out.reshape(B, H, Z).permute(0, 2, 1)
 
 
@@ -309,11 +219,11 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
         extra["zz"] = torch.as_tensor(ei)
         kept = len(set(map(tuple, ei.T.tolist())) & set(map(tuple, real.T.tolist())))
         graph_info = {"links": int(ei.shape[1]), "links_shared_with_real_graph": kept}
-    pe_signs, post_mixer, global_node = cfg.get("pe_signs", "random"), cfg.get("post_mixer", "none"), cfg.get("global_node", "none")
-    if pe_signs not in ("random", "fixed") or post_mixer not in ("none", "bigru") or global_node not in ("none", "mean"):
-        raise ValueError(f"unknown pe_signs {pe_signs!r}, post_mixer {post_mixer!r} or global_node {global_node!r}")
+    if (cfg.get("pe_signs", "random") != "random" or cfg.get("post_mixer", "none") != "none"
+            or cfg.get("global_node", "none") != "none" or cfg.get("zone_head", "none") != "none"):
+        raise ValueError("the structure variants and per-zone output heads are on branch experiments_architecture")
     if cfg.get("zone_pe", 0):
-        extra["zone_pe"] = torch.as_tensor(G.laplacian_pe(zones, cfg["zone_pe"], fix_signs=pe_signs == "fixed"))
+        extra["zone_pe"] = torch.as_tensor(G.laplacian_pe(zones, cfg["zone_pe"]))
 
     edge_feats, message, edge_dim = cfg.get("edge_feats", "none"), cfg.get("message", "gat"), 0
     if edge_feats not in ("none", "flows") or message not in ("gat", "pair"):
@@ -346,9 +256,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
                     heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), mlp_hidden=cfg.get("mlp_hidden", 128),
                     dropout=cfg.get("dropout", 0.1), use_zz=graph != "none", ffn_mult=cfg.get("ffn_mult", 2),
                     n_pe=extra["zone_pe"].shape[1] if "zone_pe" in extra else 0, mix_cols=mix_cols,
-                    edge_dim=edge_dim, message=message, zone_head=cfg.get("zone_head", "none"), n_zones=len(zones),
-                    post_mix=post_mixer == "bigru",
-                    global_node=global_node == "mean", pe_flip=pe_signs == "random")
+                    edge_dim=edge_dim, message=message)
     bd = cfg.get("batch_days", 16)
     train_b = T.DayBatches(train_t, bd, shuffle=True, seed=cfg.get("seed", 0))
     val_b = T.DayBatches(tens["val"], bd, shuffle=False) if "val" in tens else None
@@ -364,9 +272,7 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
                 hour_mixer=cfg.get("hour_mixer", "none"), history_window=cfg.get("history_window", 168),
                 edge_feats=edge_feats, message=message,
                 feature_set=cfg.get("feature_set", "own"), mixer_inputs=cfg.get("mixer_inputs", "known"),
-                mixer_columns=len(mix_cols), heads=cfg.get("heads", 4), zone_head=cfg.get("zone_head", "none"),
-                layers=cfg.get("layers", 2), post_mixer=post_mixer, global_node=global_node,
-                pe_signs=pe_signs)
+                mixer_columns=len(mix_cols), heads=cfg.get("heads", 4), layers=cfg.get("layers", 2))
     run.info = info  # type: ignore[attr-defined]
 
     out = {}

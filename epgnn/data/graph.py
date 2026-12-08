@@ -56,27 +56,19 @@ def rewire(ei: np.ndarray, seed: int = 0, swaps_per_link: int = 10) -> np.ndarra
     return np.concatenate([one_way, one_way[::-1]], axis=1)
 
 
-def laplacian_pe(zones: list[str], k: int = 8, fix_signs: bool = False) -> np.ndarray:
+def laplacian_pe(zones: list[str], k: int = 8) -> np.ndarray:
     """Zone positional encoding (lectures 7, 8, 13), (len(zones), k): the eigenvectors of L = D - A of the
     undirected interconnector graph with the k smallest non-zero eigenvalues (the constant one is dropped).
-    Row i says where zone i sits: centre vs periphery, and which region. Signs are arbitrary: by default the
-    model flips them at random in training (pe_signs: random). With fix_signs each eigenvector is turned so
-    that its largest entry is positive, and the model uses it as it is (pe_signs: fixed): on one fixed graph
-    the encoding is then the same in training and evaluation. That is well defined only if the k eigenvalues
-    are distinct (on the 45-zone graph they are). Always built from the real graph, also for the shuffled and
+    Row i says where zone i sits: centre vs periphery, and which region. Signs are arbitrary, so the model
+    flips them at random in training (a fixed-sign variant is on branch experiments_architecture). Always built
+    from the real graph, also for the shuffled and
     no-graph controls, so those controls still differ from checkpoint 3 only in the messages."""
     ei = zone_graph(zones)
     a = np.zeros((len(zones), len(zones)))
     a[ei[0], ei[1]] = 1.0
     a = np.maximum(a, a.T)
-    val, vec = np.linalg.eigh(np.diag(a.sum(1)) - a)
-    pe = vec[:, 1:k + 1]
-    if fix_signs:
-        if np.any(np.diff(val[1:k + 1]) < 1e-6):
-            raise ValueError("fixed signs need distinct eigenvalues")
-        big = np.abs(pe).argmax(axis=0)
-        pe = pe * np.sign(pe[big, np.arange(pe.shape[1])])
-    return pe.astype("float32")
+    _, vec = np.linalg.eigh(np.diag(a.sum(1)) - a)
+    return vec[:, 1:k + 1].astype("float32")
 
 
 def _last_hour_of_25h_day(all_hours: np.ndarray) -> np.ndarray:

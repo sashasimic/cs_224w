@@ -152,32 +152,7 @@ Training on lowered the validation error a little each time and raised the test 
 
 ### Attention heads and per-zone output heads (not a checkpoint)
 
-Two architecture variations of the best run above, `c3_gat_hourmix_feat_jao24`, also kept out of the checkpoint table. Each run changes one thing and trains the full 50 epochs (`patience: 50`). `_seed1` changes nothing but the seed and is the noise the others are read against.
-
-| Config | What changes | Parameters | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
-|---|---|---|---|---|---|---|
-| `c3_gat_hourmix_feat_jao24` | the run above: 4 attention heads of 16, one output head shared by all zones, seed 0 | 121,089 | **17.10** | 17.80 | **19.30** | 14.19 |
-| `..._seed1` | seed 1 | 121,089 | 17.17 | **17.71** | 19.39 | **14.01** |
-| `..._heads1` | 1 attention head of 64 in both GATv2 layers | 121,089 | 17.34 | 18.06 | 20.08 | 14.17 |
-| `..._heads8` | 8 attention heads of 8 | 121,089 | 17.22 | 18.08 | 20.05 | 14.16 |
-| `..._zoneout` | `zone_head: linear`: the head's hidden layers stay shared, the last layer (128 → 1) is one per zone | 126,765 | 17.17 | 18.16 | 19.89 | 14.30 |
-| `..._zonehead` | `zone_head: mlp`: the whole head (64 → 128 → 128 → 1) is one per zone | 1,219,373 | 17.25 | 17.93 | 19.49 | 14.59 |
-
-45 zones, 50 epochs each. Differences from the first row, with a 95% interval from a paired bootstrap over calendar weeks. Positive is worse.
-
-| Run | Validation MAE | Test MAE | Test Core MAE | Test spread MAE |
-|---|---|---|---|---|
-| `_seed1` | +0.07 [−0.03, +0.17] | −0.09 [−0.21, +0.04] | +0.09 [−0.15, +0.33] | −0.18 [−0.25, −0.11] |
-| `_heads1` | +0.24 [+0.07, +0.42] | +0.26 [+0.11, +0.41] | +0.78 [+0.47, +1.12] | −0.02 [−0.09, +0.05] |
-| `_heads8` | +0.12 [−0.05, +0.27] | +0.28 [+0.14, +0.41] | +0.75 [+0.46, +1.04] | −0.03 [−0.11, +0.04] |
-| `_zoneout` | +0.07 [−0.04, +0.18] | +0.36 [+0.21, +0.51] | +0.59 [+0.29, +0.91] | +0.11 [+0.02, +0.20] |
-| `_zonehead` | +0.15 [−0.01, +0.32] | +0.13 [+0.01, +0.26] | +0.19 [−0.09, +0.48] | +0.40 [+0.28, +0.50] |
-
-Result: neither variation beats 4 heads with a shared output head.
-
-- **Head count.** The GATv2 layer has the same number of parameters for any head count, so only the number of attention patterns differs. 1 head and 8 heads are both about 0.27 worse on test and 0.75 worse on the Core zones; on validation 1 head is 0.24 worse and 8 heads is level.
-- **Per-zone heads.** Until now every weight was shared by all zones. The whole head per zone overfits: its best epoch is 35 and the training loss keeps falling after it (0.132 at epoch 50 against 0.140 for the shared head), and the spread MAE is 0.30 worse on validation and 0.40 worse on test, so the forecasts of neighbouring zones agree less. The last layer per zone is level on validation and 0.36 worse on test.
-- **Seed.** The same model with seed 1 lands within 0.1 of seed 0 on validation and test MAE, so the score of the best run is not a lucky seed. The losses above are larger than that gap but about the size of the 0.3 a run moves with its stopping point (previous subsection): read them as "no gain", not as a ranking.
+Moved to branch `experiments_architecture`, with the per-zone head code and the configs and results. On the earlier best model `c3_gat_hourmix_feat_jao24` (test MAE 17.80, 4 attention heads, one output head shared by all zones), 1 or 8 attention heads were about 0.27 worse on test and 0.75 worse on the Core zones. An output head per zone was no better: its last layer per zone +0.36 on test, the whole head per zone +0.13, with a spread error 0.40 worse, as it overfits. A second seed of the same model scored 17.71, within 0.1 of seed 0. Four heads and one shared head stayed.
 
 ### The Tschora et al. 2023 benchmark: their zones, years and retraining (not a checkpoint)
 
@@ -235,7 +210,7 @@ The retraining scheme of the previous subsection, applied to the best model on o
 | Config | What it is | Test MAE | Test MAE, Core | Test spread MAE |
 |---|---|---|---|---|
 | `c3_gat_hourmix_feat_jao24` | the best model, fit once on 2016 to March 2024 (from above) | 17.80 | 19.30 | 14.19 |
-| `c3_gat_hourmix_feat_jao24_seed1` | the same, seed 1 | 17.71 | 19.39 | 14.01 |
+| `c3_gat_hourmix_feat_jao24_seed1` (branch `experiments_architecture`) | the same, seed 1 | 17.71 | 19.39 | 14.01 |
 | `c3_gat_hourmix_feat_jao24_refit_once` | one model, built on the 1,440 days before the test period and never replaced | 17.94 | 19.02 | 14.22 |
 | `c3_gat_hourmix_feat_jao24_refit30` | a new model every 30 days, 19 in all | **17.41** | **18.56** | **13.84** |
 
@@ -383,7 +358,7 @@ Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
 | `jao24_gfs_rolling` (branch `experiments_gfs10`) | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
 | `gfs45_rolling` | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
 | `jao24_gfs45_rolling` | `jao24_gfs45` fine-tuned | 45 | 15.20 | 14.89 | 15.51 | 12.80 | -1.93 [-2.16, -1.69] | -1.93 [-2.16, -1.69] |
-| `jao24_ws24_gfs45_rolling` | `jao24_ws24_gfs45` fine-tuned | 45 | 15.08 | 14.64 | 15.40 | 12.75 | -2.18 [-2.42, -1.94] | -2.00 [-2.25, -1.76] |
+| `jao24_ws24_gfs45_rolling` (branch `experiments_finetune_passes`) | `jao24_ws24_gfs45` fine-tuned | 45 | 15.08 | 14.64 | 15.40 | 12.75 | -2.18 [-2.42, -1.94] | -2.00 [-2.25, -1.76] |
 
 Result: the largest gain from any input so far, and the first that does not fade when the model is fine-tuned.
 
@@ -395,43 +370,27 @@ Result: the largest gain from any input so far, and the first that does not fade
 - **The wind and solar forecast of one day earlier, on top of the morning weather:** 14.64 fine-tuned against 14.89 without it (-0.25 [-0.34, -0.17]); fit once 15.37 against 16.29 (-0.92 [-1.18, -0.67]).
 - **How far to trust it.** One seed per run, and no run with the weather of a shuffled day as a control. The weather-based estimates are generic (one turbine curve and six points per zone): their wind share follows ENTSO-E's forecast of the delivery hour with a median correlation of 0.70 by zone, the solar share with 0.96. The publication check uses upload times of NOAA's archive, not of the copy the table was built from.
 
-### Structure variants, seeds and fine-tuning passes (not a checkpoint)
+### Structure variants (not a checkpoint)
 
-The last runs on the best model, `jao24_ws24_gfs45` (the row above: test 15.37 fit once, 14.64 fine-tuned): four changes to the network, seeds 1 and 2, and more passes per monthly update. The variants are config keys of `epgnn/models/gat.py`, all off by default, so the default model is unchanged (121,089 parameters; `tests/test_structure_variants.py`):
+Moved to branch `experiments_architecture`, with their code (config keys `post_mixer`, `global_node`, `pe_signs` of `epgnn/models/gat.py`) and tests. Four changes to the network of the best model, `jao24_ws24_gfs45`, each fit once and fine-tuned with 2 passes per update (seed 0): a second cross-hour layer after the graph blocks (`mix2`), a third graph block (`l3`), a market-wide node in every block (`vnode`), and the zone's position as 8 Laplacian eigenvectors with fixed signs (`pe8`). None beat the best model once fine-tuned: all were within 0.07 of its 14.64 on test, with every interval including zero. The market-wide node lowered the spread error (-0.11 [-0.16, -0.07] fine-tuned); the fixed-sign position hurt the model fit once (+0.44 on test). The best model stays as it is.
 
-- `post_mixer: bigru` (`mix2`): a second cross-hour layer after the graph blocks, so what a zone hears from its neighbours at one hour reaches its other hours. Allowed only when every day-D input is known at the cutoff and there are no link or constraint inputs.
-- `layers: 3` (`l3`): a third graph block, so a message travels three links.
-- `global_node: mean` (`vnode`): a market-wide node in every block. Per (day, hour) the zones' states are averaged, passed through a small network and handed back to every zone (about 50k more parameters).
-- `zone_pe: 8, pe_signs: fixed` (`pe8`): the zone's position as 8 Laplacian eigenvectors of the interconnector graph, each with a fixed sign (`epgnn/data/graph.py`, `laplacian_pe(fix_signs=True)`).
+### The best model: seeds and passes per update (not a checkpoint)
+
+The final form of the best model, `jao24_ws24_gfs45`: three seeds, each fit once and then fine-tuned every month with 8 passes per update.
 
 ```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_vnode.yaml            # fit once, 50 epochs
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_vnode_rolling.yaml    # fine-tuned every month; needs the fit's model.pt
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml       # the best model, 8 passes per update; needs its model.pt
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45.yaml              # fit once, 50 epochs, seed 0 (_seed1, _seed2: the other seeds)
+python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8.yaml    # fine-tuned every month, 8 passes per update; needs the fit's model.pt
 ```
 
-Seed 0, fine-tuned with 2 passes per update; differences in test MAE to the best model trained the same way, with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
+**Seeds.** Only the seed differs (`_seed1`, `_seed2`). Test MAE, seeds 0 / 1 / 2: fit once 15.37 / 15.67 / 15.44 (mean 15.49, standard deviation 0.15); fine-tuned with 8 passes 14.52 / 14.59 / 14.59 (mean 14.57, sd 0.04; validation 15.04 / 15.12 / 15.08). Fine-tuning shrinks the differences between seeds, so differences under about 0.1 between fine-tuned runs of one seed are noise.
 
-| Config (`c3_gat_hourmix_feat_jao24_ws24_gfs45_...`) | Val MAE, fit once | Test MAE, fit once | Val MAE, fine-tuned | Test MAE, fine-tuned | Test MAE, Core, fine-tuned | Test spread MAE, fine-tuned | Test difference, fit once | Test difference, fine-tuned |
-|---|---|---|---|---|---|---|---|---|
-| (the best model) | 15.29 | 15.37 | 15.08 | 14.64 | 15.40 | 12.75 | | |
-| `mix2` | 15.34 | 15.52 | 15.00 | 14.58 | 15.31 | 12.77 | +0.15 [+0.04, +0.25] | -0.07 [-0.14, +0.01] |
-| `l3` | 15.21 | 15.48 | 15.07 | 14.71 | 15.42 | 12.72 | +0.10 [+0.00, +0.21] | +0.06 [-0.02, +0.14] |
-| `vnode` | 15.14 | 15.33 | 15.03 | 14.63 | 15.32 | 12.64 | -0.04 [-0.16, +0.06] | -0.02 [-0.11, +0.07] |
-| `pe8` | 15.18 | 15.82 | 15.03 | 14.63 | 15.34 | 12.70 | +0.44 [+0.27, +0.64] | -0.01 [-0.09, +0.07] |
-
-- **No variant beats the best model once fine-tuned.** All are within 0.07 of it on test, every interval includes zero, and on validation none is ahead by more than 0.08 (`mix2`, -0.08 [-0.17, +0.01]). The best model stays as it is.
-- **The market-wide node is the only one with an effect: on spreads.** Test spread MAE -0.11 [-0.16, -0.07] fine-tuned, -0.18 [-0.25, -0.11] fit once.
-- **The fixed-sign position hurts the model fit once** (+0.44 on test, +0.83 on Core zones) although it is ahead on validation (-0.11 [-0.22, -0.00]). Fine-tuning removes the difference.
-
-**Seeds.** Seeds 1 and 2 of the best model, fit once and fine-tuned (`_seed1`, `_seed2` and their `_rolling`; only the seed differs). Test MAE, seeds 0 / 1 / 2: fit once 15.37 / 15.67 / 15.44 (mean 15.49, standard deviation 0.15); fine-tuned 14.64 / 14.82 / 14.72 (mean 14.73, sd 0.09; validation 15.08 / 15.19 / 15.12). Seed 0, the run every comparison above uses, is the luckiest of the three on test. Fine-tuning shrinks the differences between seeds, so differences under about 0.1 between fine-tuned runs of one seed are noise.
-
-**Passes per monthly update.** The fine-tuning above makes 2 passes over the 730-day window before each month. Arsen's study of update budgets (branch `experiments/gat-adaptation-results`, two-month updates) found 4 passes better than 2 (-0.08) and 8 a little better again (-0.04). The same here, on all three seeds from the same fitted weights (`_rolling_e4`, `_rolling_e8`; only `rolling.epochs` differs):
+**Passes per monthly update.** The fine-tuning first made 2 passes over the 730-day window before each month. Arsen's study of update budgets (branch `experiments/gat-adaptation-results`, two-month updates) found 4 passes better than 2 (-0.08) and 8 a little better again (-0.04). The same here, on all three seeds from the same fitted weights (only `rolling.epochs` differs). The 2- and 4-pass runs (`_rolling`, `_rolling_e4`) are on branch `experiments_finetune_passes`.
 
 | Passes per update | Test MAE, seeds 0 / 1 / 2 | Mean (sd) | Val MAE, mean | Test spread MAE, mean | The three seeds' forecasts averaged: val / test |
 |---|---|---|---|---|---|
-| 2 | 14.64 / 14.82 / 14.72 | 14.73 (0.09) | 15.13 | 12.77 | 14.89 / 14.50 |
-| 4 | 14.54 / 14.65 / 14.62 | 14.60 (0.06) | 15.10 | 12.70 | 14.86 / 14.36 |
+| 2 (branch `experiments_finetune_passes`) | 14.64 / 14.82 / 14.72 | 14.73 (0.09) | 15.13 | 12.77 | 14.89 / 14.50 |
+| 4 (branch `experiments_finetune_passes`) | 14.54 / 14.65 / 14.62 | 14.60 (0.06) | 15.10 | 12.70 | 14.86 / 14.36 |
 | 8 | 14.52 / 14.59 / 14.59 | 14.57 (0.04) | 15.08 | 12.67 | 14.82 / 14.26 |
 
 Differences pooled over the three seeds (paired bootstrap over calendar weeks): test 4 vs 2 passes -0.12 [-0.14, -0.10], 8 vs 2 -0.16 [-0.21, -0.10], 8 vs 4 -0.04 [-0.07, +0.00]; validation -0.03 [-0.05, -0.01], -0.05 [-0.09, -0.01], -0.02 [-0.05, +0.01]. For the averaged forecasts 8 vs 4 passes is -0.09 [-0.13, -0.05] on test and -0.04 [-0.07, -0.01] on validation.
