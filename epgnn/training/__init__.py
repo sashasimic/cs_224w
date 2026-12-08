@@ -1,6 +1,6 @@
-"""Training of the torch models (gru_mlp, gat).
+"""Training of the two neural networks (ZoneGAT and baseline_gru_mlp).
 
-loss      masked L1 on the residual target plus the spread term over interconnected zone pairs
-loop      day batches, the fit with early stopping on the validation loss, prediction
-rolling   monthly fine-tuning over the evaluation period (config key rolling of the gat model)
+loss      L1 error on the target, plus the error of the price differences between linked zones
+loop      batches of days, training with early stopping on the validation loss, and forecasting
+rolling   monthly fine-tuning over the evaluation period (config key rolling)
 """

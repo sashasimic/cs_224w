@@ -1,20 +1,18 @@
-"""Checkpoint 2.5: GRU + MLP per zone, no graph.
+"""baseline_gru_mlp: a GRU and an MLP for each zone, with no graph.
 
-The neural counterpart of the XGBoost baseline, and the no-graph case of checkpoint 3: the same history
-encoder and head as the GNN, with no message passing between zones. Comparing 3 with this isolates
-what the graph adds; comparing this with 1b/2 shows what the sequence model adds over trees.
+This is ZoneGAT without message passing. It has the same history encoder and the same inputs, but the zones never
+talk to each other. Comparing it with baseline_gat shows what the graph adds, and comparing it with the XGBoost
+baselines shows what a neural sequence model adds over trees.
 
-Per sample (zone, delivery day D):
-  history  the 168 hours up to the cutoff (D-1 10:00 UTC) of HISTORY columns -> HistoryGRU -> h (hidden,)
-  day-D    for each hour slot t of D, the gate-closure inputs x_t (feature set, e.g. "own")
-  output   for each slot t: MLP([h, x_t]) -> residual target r_t = asinh(price_t) - asinh(base_t),
-           base_t = price one week earlier (falls back to one day earlier, then 0, when missing)
-Prices are recovered as sinh(r_t + asinh(base_t)) * 50. Loss: masked L1 + spread term (epgnn.training.loss).
+For each zone and delivery day D:
+  1. a GRU reads the zone's last 168 hours up to the cutoff (D-1 10:00 UTC) and sums them up in one vector
+  2. for every hour of day D, an MLP reads [that week summary, the hour's inputs known at the cutoff]
+  3. the MLP predicts the change from last week's price in that hour, in asinh units (epgnn/data/scaling.py)
+The loss is the same as ZoneGAT's: L1 on the change plus L1 on the spreads between linked zones
+(epgnn/training/loss.py).
 
-Data is prepared once by epgnn.prepare (step 2) with prepare() and prepare_scaling() below, the same
-preparation as gat: history windows and day-D inputs per sample, z-scored with statistics from the fit splits;
-NaN (missing value or non-existent slot) becomes 0 after scaling. run() (step 3) turns them into day batches
-(B days x all zones).
+The data is prepared once by epgnn.prepare (step 2 of the pipeline) with prepare() and prepare_scaling() below,
+in exactly the same way as for ZoneGAT (epgnn/data/tensors.py).
 
 Config keys: feature_set ("own"), history_window (168), hidden (64), mlp_hidden (128), dropout (0.1),
 fit_splits, eval_splits, epochs, lr, patience, batch_days (16), spread_weight, seed, zones.
@@ -23,66 +21,99 @@ import numpy as np
 import torch
 from torch import nn
 
-from epgnn.data import tables
-from epgnn.data import tensors as TS
+from epgnn.data import samples, tables, tensors
 from epgnn.models.encoders import HistoryGRU
-from epgnn.training import loop as T
+from epgnn.training import loop
 
 
 class GRUMLP(nn.Module):
-    """HistoryGRU per zone, then for every hour slot an MLP over [history summary, that hour's day-D inputs]."""
+    """A GRU sums up each zone's last week; an MLP then predicts every hour from [week summary, hour's inputs]."""
 
-    def __init__(self, n_hist: int, n_day: int, hidden: int = 64, mlp_hidden: int = 128, dropout: float = 0.1) -> None:
+    def __init__(self, history_dim: int, day_dim: int, hidden_dim: int = 64, mlp_hidden_dim: int = 128,
+                 dropout: float = 0.1) -> None:
         super().__init__()
-        self.enc = HistoryGRU(n_hist, hidden)
-        self.head = nn.Sequential(nn.Linear(hidden + n_day, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),
-                                  nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
 
-    def encode(self, hist: torch.Tensor) -> torch.Tensor:
-        """(B, Z, W, n_hist) -> (B, Z, hidden)"""
-        b, z, w, f = hist.shape
-        return self.enc(hist.reshape(b * z, w, f)).reshape(b, z, -1)
+        # the week summary of every zone (the same encoder as ZoneGAT)
+        self.history_encoder = HistoryGRU(history_dim, hidden_dim)
 
-    def forward(self, hist: torch.Tensor, xday: torch.Tensor, extra: dict) -> torch.Tensor:
-        h = self.encode(hist)                                                   # (B, Z, hidden)
-        hh = h.unsqueeze(2).expand(-1, -1, xday.shape[2], -1)                   # (B, Z, H, hidden)
-        return self.head(torch.cat([hh, xday], dim=-1)).squeeze(-1)             # (B, Z, H)
+        # week summary + the hour's inputs -> predicted change for that hour
+        self.mlp = nn.Sequential(
+            nn.Linear(hidden_dim + day_dim, mlp_hidden_dim),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(mlp_hidden_dim, mlp_hidden_dim),
+            nn.ReLU(),
+            nn.Linear(mlp_hidden_dim, 1),
+        )
+
+    def forward(self, history: torch.Tensor, day_inputs: torch.Tensor, extra: dict) -> torch.Tensor:
+        """history (days, zones, 168, history_dim), day_inputs (days, zones, 25, day_dim) -> (days, zones, 25).
+        `extra` holds the zone pairs of the spread loss; the model itself does not use it."""
+        num_days, num_zones, window, _ = history.shape
+        num_hours = day_inputs.shape[2]
+
+        # sum up each zone's last week: (days, zones, hidden)
+        week = self.history_encoder(history.reshape(num_days * num_zones, window, -1))
+        week = week.reshape(num_days, num_zones, -1)
+
+        # copy the summary to every hour and predict each hour from [summary, the hour's inputs]
+        week = week.unsqueeze(2).expand(-1, -1, num_hours, -1)
+        return self.mlp(torch.cat([week, day_inputs], dim=-1)).squeeze(-1)
 
 
-# ---- step 2 (epgnn.prepare): what this model reads, per split, and the input scaling ----
+# ---- Step 2 of the pipeline (epgnn.prepare): what the model reads, and the input scaling ----
 PREPARE_FAMILY = "torch"
 PREPARE_KEYS = ("feature_set", "history_window")
 
 
-def prepare(cfg: dict, s) -> dict[str, np.ndarray]:
-    return TS.arrays(s, cfg)
+def prepare(cfg: dict, split_samples: samples.Samples) -> dict[str, np.ndarray]:
+    """The arrays this model reads for one split: history windows, day-D inputs and the target."""
+    return tensors.arrays(split_samples, cfg)
 
 
-def prepare_scaling(fit_parts: list[dict]) -> dict[str, np.ndarray]:
-    return TS.fit_scaling(fit_parts)
+def prepare_scaling(fit_arrays: list[dict]) -> dict[str, np.ndarray]:
+    """The mean and standard deviation of every input, from the training splits only."""
+    return tensors.fit_scaling(fit_arrays)
 
 
-# ---- step 3 (epgnn.run): fit and forecast ----
-def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
+# ---- Step 3 of the pipeline (epgnn.run): train and forecast ----
+def run(cfg: dict, data: dict) -> tuple[dict[str, np.ndarray], dict]:
+    """Train on the fit splits with early stopping on val, then forecast the eval splits.
+    Returns ({split: forecast prices (samples, 25)}, info about the run for the results file)."""
     torch.manual_seed(cfg.get("seed", 0))
     zones = cfg.get("zones") or tables.zones()
-    extra = {"spread_pairs": TS.spread_pairs(zones)}
+    extra = {"spread_pairs": tensors.spread_pairs(zones)}
     fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
-    parts = data["splits"]
+    split_arrays = data["splits"]
 
-    # training data: fit splits concatenated along the day axis, scaled with the statistics of step 2
-    fit_t = [TS.to_tensors(parts[sp], data["scaling"], zones) for sp in fit_splits]
-    train_t = {k: torch.cat([p[k] for p in fit_t]) for k in fit_t[0]}
-    ev_t = {sp: TS.to_tensors(parts[sp], data["scaling"], zones) for sp in eval_splits}
+    # the training data: the fit splits, scaled and joined along the day axis
+    fit_tensors = [tensors.to_tensors(split_arrays[split], data["scaling"], zones) for split in fit_splits]
+    train_tensors = {name: torch.cat([part[name] for part in fit_tensors]) for name in fit_tensors[0]}
+    eval_tensors = {split: tensors.to_tensors(split_arrays[split], data["scaling"], zones) for split in eval_splits}
 
-    model = GRUMLP(n_hist=train_t["hist"].shape[-1], n_day=train_t["xday"].shape[-1],
-                   hidden=cfg.get("hidden", 64), mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1))
-    bd = cfg.get("batch_days", 16)
-    train_b = T.DayBatches(train_t, bd, shuffle=True, seed=cfg.get("seed", 0))
-    val_b = T.DayBatches(ev_t["val"], bd, shuffle=False) if "val" in ev_t else None
-    info = T.fit(model, train_b, val_b, cfg, extra, T.run_dir(cfg.get("name", "gru_mlp")))
-    info["n_params"] = sum(p.numel() for p in model.parameters())
-    run.info = info  # type: ignore[attr-defined]
+    # the model
+    model = GRUMLP(
+        history_dim=train_tensors["history"].shape[-1],
+        day_dim=train_tensors["day_inputs"].shape[-1],
+        hidden_dim=cfg.get("hidden", 64),
+        mlp_hidden_dim=cfg.get("mlp_hidden", 128),
+        dropout=cfg.get("dropout", 0.1),
+    )
 
-    return {sp: TS.to_prices(T.predict(model, T.DayBatches(ev_t[sp], bd, shuffle=False), extra, cfg.get("device")), parts[sp])
-            for sp in eval_splits}
+    # train with early stopping on the validation split
+    batch_days = cfg.get("batch_days", 16)
+    train_batches = loop.DayBatches(train_tensors, batch_days, shuffle=True, seed=cfg.get("seed", 0))
+    val_batches = None
+    if "val" in eval_tensors:
+        val_batches = loop.DayBatches(eval_tensors["val"], batch_days, shuffle=False)
+    info = loop.fit(model, train_batches, val_batches, cfg, extra, loop.run_dir(cfg.get("name", "gru_mlp")))
+    info["n_params"] = sum(parameter.numel() for parameter in model.parameters())
+
+    # forecast every eval split, as prices
+    forecasts = {}
+    for split in eval_splits:
+        batches = loop.DayBatches(eval_tensors[split], batch_days, shuffle=False)
+        output = loop.predict(model, batches, extra, cfg.get("device"))
+        forecasts[split] = tensors.to_prices(output, split_arrays[split])
+
+    return forecasts, info

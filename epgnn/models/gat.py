@@ -1,262 +1,433 @@
-"""Checkpoint 3: ZoneGAT, a GRU + GATv2 over the zone graph. The project's best model is one configuration of it
-(configs/experiments/zonegat_seed0_fit.yaml, fine-tuned monthly in zonegat_seed0_finetuned.yaml).
+"""ZoneGAT: our graph neural network for day-ahead electricity prices.
 
-One graph per delivery hour:
-  zone nodes     h_v = GRU(168-hour history) joined with the hour's day-D inputs x_t (the gru_mlp encoder)
-  interconnects  zone <-> zone over the physical interconnector list (epgnn.data.graph.zone_graph)
-`layers` (2) pre-norm residual blocks, each LayerNorm -> GATv2 -> skip, then LayerNorm -> feed-forward -> skip
-(Block); a final LayerNorm, then the gru_mlp head -> residual price target (epgnn.data.scaling), masked L1
-+ spread loss (epgnn.training.loss). Same data preparation as gru_mlp (epgnn.data.tensors), so the two
-differ only in the graph. The graph and its controls:
+What it predicts
+----------------
+At 10:00 UTC on day D-1, before the day-ahead auction closes, the model forecasts the price of every hour of day D
+in each of the 45 European bidding zones. The project's best model is one configuration of ZoneGAT
+(configs/experiments/zonegat_seed0_fit.yaml, fine-tuned every month in zonegat_seed0_finetuned.yaml). The three
+GAT baselines (baseline_gat, baseline_gat_links_off, baseline_gat_links_shuffled) are other configurations.
 
-  graph: interconnects   checkpoint 3   GRU + GATv2 on the zone graph
-  graph: shuffled        control: links rewired at random, every zone keeps its number of links
-  graph: self            control: every zone attends only to itself. Same layers and weights as the real
-                         graph, so (interconnects - self) is the value of the connections alone
-  graph: none            the GATv2 layers removed: feed-forward blocks only (fewer parameters)
+The graph
+---------
+- Nodes: the bidding zones. Each zone gets one node for every hour of day D.
+- Edges: the physical interconnectors between zones, 180 directed links. They are the same for every hour.
+  Every zone is also linked to itself (a self-loop), so it keeps its own information.
+- Task: node-level regression. The model predicts one number for every node: the price of that zone in that hour.
 
-Cross-hour layer (hour_mixer: bigru, off by default). Without it the 25 hours of day D never exchange
-information: each hour sees the week summary and its own inputs. With it, a bidirectional GRU runs over each
-zone's 25 delivery hours before the graph blocks and its output is added to every hour's state (skip), so an
-hour also knows yesterday's whole price curve and tomorrow's whole load-forecast curve. It reads the week
-summary and only the columns in epgnn.data.features.KNOWN_AT_CUTOFF, never the lag-24 weather, so nothing
-that is observed after the cutoff can travel from one hour to another (tests/test_no_peek.py). With
-mixer_inputs: all it also reads the engineered columns of the feature set (features.ENGINEERED_AT_CUTOFF:
-cutoff-safe weather, yesterday's price statistics, load-forecast shape, JAO exposure of D-1, wind and solar
-forecasts of D-1, the morning weather forecast), which are known at the cutoff too
-(tests/test_engineered_inputs.py, tests/test_weather_inputs.py).
+A day has up to 25 hours (the day the clocks go back has 25), so a day is 25 small graphs ("snapshots"), one per
+hour, each with 45 nodes. A training batch of several days is joined into one big graph that holds all its
+snapshots, the way PyG batches many graphs (Colab 2). See batch_snapshots().
 
-Monthly fine-tuning (rolling, off by default; epgnn.training.rolling): after the fit, the eval splits are
-forecast one calendar month at a time and the model is trained a little further before each month on the days
-just before it. The forecasts returned are then the rolling ones; those of the initial fit are saved as
-runs/<name>/pred_<split>_static.npy and scored in info["static_metrics"].
-  init_from: <run>    skip the fit and start from runs/<run>/model.pt, the best-validation weights of an
-                      earlier run with the same model settings and fit splits (the input scaling is
-                      recomputed from the fit splits, as in that run)
+How the model is built
+----------------------
+We follow the three parts of a GNN from lecture 4 (the GNN design space) and Colabs 2-4.
 
-Config keys: as gru_mlp plus graph ("interconnects"), graph_seed (seed of the shuffled graph; the model seed by
-default), heads (4), layers (2), ffn_mult (2), hour_mixer ("none"), mixer_inputs ("known"), rolling (off),
-init_from. A longer history is just history_window (168 by default): the window still ends at the cutoff and
-only reaches further back.
+1. Pre-processing: build a feature vector (embedding) for every node.
+   - history_encoder: a GRU reads the zone's last 168 hours (one week) and sums them up in one vector.
+   - node_encoder: a linear layer joins that week summary with what we know about this hour of day D (load
+     forecast, weather forecast, calendar, ...). The result is the node embedding.
+   - hour_mixer: a bidirectional GRU runs over the 25 hours of the day, so that every hour also learns about the
+     other hours of the same day. Its output is added to the node embedding (a skip connection).
+
+2. Message passing: two GNN layers (GNNLayer) let every zone look at its neighbours across the interconnectors.
+   Each layer uses graph attention (GATv2): every zone learns how much to listen to each of its neighbours.
+
+3. Post-processing: an MLP (post_mp) turns every node embedding into one number, the predicted change from last
+   week's price in the same hour (in asinh units, see epgnn/data/scaling.py).
+
+The loss is the L1 error on that change, plus an L1 error on the price differences between linked zones (the
+spreads), see epgnn/training/loss.py. The same network without step 2 is baseline_gru_mlp (models/gru_mlp.py).
+
+Graph controls (config key graph)
+---------------------------------
+To check that the links really help, the same network can run on two other graphs:
+  interconnects   the real interconnector graph (ZoneGAT, baseline_gat)
+  shuffled        the links are rewired at random; every zone keeps its number of links (baseline_gat_links_shuffled)
+  self            no links at all: every zone only attends to itself (baseline_gat_links_off). Same layers and
+                  weights as the real graph, so the difference shows the value of the links alone.
+
+The hour mixer and the cutoff rule (config key mixer_inputs)
+------------------------------------------------------------
+The hour mixer moves information between the hours of day D. So it must never read a value that is only
+observed after the cutoff, or it could leak, say, the weather of 15:00 into the forecast for 9:00.
+  known   (the GAT baselines) it reads only the columns in epgnn.data.features.KNOWN_AT_CUTOFF
+  all     (ZoneGAT) it also reads the engineered columns in features.ENGINEERED_AT_CUTOFF, which are all known
+          at the cutoff too (weather that was already observed, yesterday's prices, forecasts published on D-1)
+tests/test_no_peek.py, tests/test_engineered_inputs.py and tests/test_weather_inputs.py check this.
+
+Monthly fine-tuning (config key rolling, see epgnn/training/rolling.py)
+-----------------------------------------------------------------------
+After the first fit, we forecast the validation and test periods one calendar month at a time. Before each month
+the model trains a little more on the days just before that month, as a real forecaster would. The fine-tuned
+forecasts are the ones returned. The forecasts of the first fit are kept as runs/<name>/pred_<split>_static.npy.
+
+Config keys
+-----------
+  graph          "interconnects" (default), "shuffled" or "self"
+  graph_seed     random seed of the shuffled graph (default: the model seed)
+  hidden         size of the node embeddings (64)
+  heads          attention heads per GNN layer (4)
+  layers         number of GNN layers (2)
+  ffn_mult       width of the feed-forward network inside a GNN layer, as a multiple of hidden (2)
+  mlp_hidden     width of the post-processing MLP (128)
+  mixer_inputs   "known" (default) or "all", see above
+  rolling        monthly fine-tuning settings (off by default)
+  init_from      name of an earlier run: load its weights (runs/<run>/model.pt) instead of fitting
+and the keys of gru_mlp: feature_set, history_window, dropout, fit_splits, eval_splits, epochs, lr, patience,
+batch_days, spread_weight, seed, device.
 """
 import numpy as np
 import torch
 from torch import nn
 from torch_geometric.nn import GATv2Conv
 
-from epgnn.data import features as F
-from epgnn.data import graph as G
-from epgnn.data import tables
-from epgnn.data import tensors as TS
+from epgnn.data import features, graph, samples, tables, tensors
 from epgnn.evaluation import metrics
-from epgnn import prepare as P
 from epgnn.models.encoders import HistoryGRU
-from epgnn.training import loop as T
-from epgnn.training import rolling as R
+from epgnn.training import loop, rolling
 
-GRAPHS = ("interconnects", "shuffled", "self", "none")
+GRAPHS = ("interconnects", "shuffled", "self")
 
 
-class Block(nn.Module):
-    """One message-passing block, pre-norm residual (the lecture-7 layer recipe of normalisation, dropout,
-    activation and skip connections, in the Transformer / GraphGPS order so the residual stream itself is
-    never normalised and gradients reach the GRU unchanged):
+class GNNLayer(nn.Module):
+    """One message-passing layer: graph attention over the zone graph, then a small feed-forward network.
 
-      u <- u + Drop(GATv2(LN(u)))      messages from interconnected zones, with the zone's own self-loop
-      u <- u + Drop(FFN(LN(u)))        per-node feed-forward, 64 -> 128 -> 64 with ELU
+    Both parts use layer normalisation, dropout and a skip connection (lecture 4: layer connectivity):
 
-    LayerNorm, not BatchNorm: batches mix eras and zones, and LayerNorm keeps no running statistics that
-    could differ between training and evaluation. With use_zz=False the message step is skipped.
+        x = x + Dropout(GATv2Conv(LayerNorm(x), edge_index))    message passing: listen to the neighbours
+        x = x + Dropout(FFN(LayerNorm(x)))                       update: transform each node on its own
+
+    How GATv2 attention works (PyG's GATv2Conv, Brody et al. 2022). For a zone v and each neighbour u (v itself
+    included):
+        score(v, u)  = a^T LeakyReLU(W_s x_v + W_t x_u)      how relevant neighbour u is for zone v
+        alpha(v, u)  = softmax of the scores over all u       attention weights that add up to 1
+        message(v)   = sum over u of alpha(v, u) * W_t x_u    the weighted average of the neighbours
+    We use 4 attention heads of 16 numbers each and join them into one vector of 64 (multi-head attention, as in
+    Colab 4). The GAT of Colab 4 puts the LeakyReLU after the vector a; GATv2 puts it before, which lets every zone
+    rank its neighbours in its own way ("dynamic" attention).
+
+    We use LayerNorm instead of BatchNorm because a batch mixes very different years and zones, and LayerNorm
+    behaves the same in training and evaluation.
     """
 
-    def __init__(self, hidden: int, heads: int, dropout: float, use_zz: bool, ffn_mult: int = 2) -> None:
+    def __init__(self, hidden_dim: int, heads: int, dropout: float, ffn_mult: int = 2) -> None:
         super().__init__()
-        self.ln_u = nn.LayerNorm(hidden)
-        self.zz: nn.Module | None = None
-        if use_zz:
-            self.zz = GATv2Conv(hidden, hidden // heads, heads=heads, dropout=dropout, add_self_loops=True)
-        self.ln_ffn = nn.LayerNorm(hidden)
-        self.ffn = nn.Sequential(nn.Linear(hidden, ffn_mult * hidden), nn.ELU(), nn.Dropout(dropout),
-                                 nn.Linear(ffn_mult * hidden, hidden))
-        self.drop = nn.Dropout(dropout)
 
-    def forward(self, u: torch.Tensor, edge_index: torch.Tensor | None) -> torch.Tensor:
-        """u: (nodes, hidden) for all (day, hour, zone) nodes of a batch; edge_index: (2, E) over those nodes."""
-        if self.zz is not None:
-            u = u + self.drop(self.zz(self.ln_u(u), edge_index))
-        return u + self.drop(self.ffn(self.ln_ffn(u)))
+        # message passing: graph attention, 'heads' heads of hidden_dim / heads numbers each
+        self.conv_norm = nn.LayerNorm(hidden_dim)
+        self.conv = GATv2Conv(hidden_dim, hidden_dim // heads, heads=heads, dropout=dropout, add_self_loops=True)
+
+        # update: a feed-forward network applied to every node separately (64 -> 128 -> 64)
+        self.ffn_norm = nn.LayerNorm(hidden_dim)
+        self.ffn = nn.Sequential(
+            nn.Linear(hidden_dim, ffn_mult * hidden_dim),
+            nn.ELU(),
+            nn.Dropout(dropout),
+            nn.Linear(ffn_mult * hidden_dim, hidden_dim),
+        )
+
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        """x: the node embeddings, (number of nodes, hidden_dim).
+        edge_index: the links, (2, number of links): row 0 is the sending node, row 1 the receiving node."""
+
+        # message passing: every zone collects attention-weighted messages from its neighbours
+        x = x + self.dropout(self.conv(self.conv_norm(x), edge_index))
+
+        # update: transform every node with the feed-forward network
+        x = x + self.dropout(self.ffn(self.ffn_norm(x)))
+
+        return x
+
+
+def batch_snapshots(zone_edge_index: torch.Tensor, num_snapshots: int, num_zones: int) -> torch.Tensor:
+    """Copy the zone graph once for every (day, hour) snapshot and join the copies into one big graph.
+
+    This is how PyG puts several graphs into one mini-batch (Colab 2, torch_geometric.data.Batch): the graphs are
+    placed side by side, with no links between them, so one GATv2Conv call handles all of them at once.
+
+    In snapshot number s, zone k becomes node s * num_zones + k, so every copy of the links is shifted by
+    s * num_zones. All our snapshots have the same links, so we build the shifted copies directly.
+
+    Example: 2 zones linked both ways (zone_edge_index [[0, 1], [1, 0]]) and 3 snapshots give
+        [[0, 1, 2, 3, 4, 5],
+         [1, 0, 3, 2, 5, 4]]
+    """
+    # how far to shift each snapshot's copy: 0, num_zones, 2 * num_zones, ...
+    shift = torch.arange(num_snapshots, device=zone_edge_index.device) * num_zones
+
+    # one shifted copy of the links per snapshot: (2, num_snapshots, number of links)
+    copies = zone_edge_index[:, None, :] + shift[None, :, None]
+
+    # all copies in one edge_index: (2, num_snapshots * number of links)
+    return copies.reshape(2, -1)
 
 
 class ZoneGAT(nn.Module):
-    """GRU history encoder -> optional cross-hour bi-GRU -> `layers` GATv2 blocks over each hour's zone graph
-    -> shared MLP head. Input and output shapes follow epgnn.training.loop: (B, Z, ...) -> (B, Z, H)."""
+    """The model of the module docstring: pre-processing -> message passing -> post-processing."""
 
-    def __init__(self, n_hist: int, n_day: int, hidden: int = 64, heads: int = 4, layers: int = 2,
-                 mlp_hidden: int = 128, dropout: float = 0.1, use_zz: bool = True, ffn_mult: int = 2,
-                 mix_cols: list[int] | None = None) -> None:
+    def __init__(self, history_dim: int, day_dim: int, mixer_columns: list[int], hidden_dim: int = 64,
+                 heads: int = 4, num_layers: int = 2, mlp_hidden_dim: int = 128, dropout: float = 0.1,
+                 ffn_mult: int = 2) -> None:
+        """history_dim: number of history columns; day_dim: number of day-D input columns;
+        mixer_columns: positions of the day-D columns the hour mixer may read (see mixer_columns())."""
         super().__init__()
-        self.enc = HistoryGRU(n_hist, hidden)
-        self.inp = nn.Linear(hidden + n_day, hidden)                 # embedding into the residual stream
-        self.mix_cols = list(mix_cols or [])                         # day-D columns the cross-hour layer may read
-        if self.mix_cols:
-            self.mix_in = nn.Linear(hidden + len(self.mix_cols), hidden)
-            self.mix = nn.GRU(hidden, hidden // 2, batch_first=True, bidirectional=True)
-        self.drop = nn.Dropout(dropout)
-        self.layers = nn.ModuleList(Block(hidden, heads, dropout, use_zz, ffn_mult) for _ in range(layers))
-        self.ln_out = nn.LayerNorm(hidden)                           # pre-norm stacks end with a norm
-        self.head = nn.Sequential(nn.Linear(hidden, mlp_hidden), nn.ReLU(), nn.Dropout(dropout),   # one head shared by all zones
-                                  nn.Linear(mlp_hidden, mlp_hidden), nn.ReLU(), nn.Linear(mlp_hidden, 1))
 
-    def forward(self, hist: torch.Tensor, xday: torch.Tensor, extra: dict) -> torch.Tensor:
-        """hist (B, Z, W, n_hist), xday (B, Z, H, n_day); extra["zz"] is the zone graph (2, E) over zone indices,
-        absent for graph: none. Returns the residual target (B, Z, H)."""
-        B, Z, H, _ = xday.shape
-        h = self.enc(hist.reshape(B * Z, *hist.shape[2:])).reshape(B, Z, 1, -1).expand(-1, -1, H, -1)
-        u = self.inp(torch.cat([h, xday], dim=-1))                                    # (B, Z, H, hidden)
-        if self.mix_cols:
-            # Cross-hour layer: per zone, a GRU walks forwards and backwards over the H delivery hours. Slots
-            # that do not exist (23/24-hour days) sit at the end with all-zero inputs; they only change the
-            # backward start state, which then depends on the day's length (calendar, not future data).
-            seq = torch.cat([h, xday[..., self.mix_cols]], dim=-1).reshape(B * Z, H, -1)
-            mixed, _ = self.mix(self.mix_in(seq))                                     # (B*Z, H, hidden)
-            u = u + self.drop(mixed.reshape(B, Z, H, -1))
-        u = u.permute(0, 2, 1, 3).reshape(B * H * Z, -1)                               # snapshot-major nodes
-        edge_index = None
-        zz = extra.get("zz")
-        if zz is not None:              # the zone graph copied once per (day, hour) snapshot, as one disjoint union
-            offs = torch.arange(B * H, device=xday.device) * Z
-            edge_index = (zz[:, None, :] + offs[None, :, None]).reshape(2, zz.shape[1] * B * H)
-        for layer in self.layers:
-            u = layer(u, edge_index)
-        out = self.head(self.ln_out(u))
-        return out.reshape(B, H, Z).permute(0, 2, 1)
+        # ---- 1. pre-processing ----
+        # the week summary of every zone
+        self.history_encoder = HistoryGRU(history_dim, hidden_dim)
+
+        # week summary + this hour's inputs -> node embedding
+        self.node_encoder = nn.Linear(hidden_dim + day_dim, hidden_dim)
+
+        # the hour mixer: a GRU that runs forwards and backwards over the hours of the day
+        assert mixer_columns, "the hour mixer needs at least one input column that is known at the cutoff"
+        self.mixer_columns = list(mixer_columns)
+        self.hour_mixer_in = nn.Linear(hidden_dim + len(self.mixer_columns), hidden_dim)
+        self.hour_mixer = nn.GRU(hidden_dim, hidden_dim // 2, batch_first=True, bidirectional=True)
+
+        self.dropout = nn.Dropout(dropout)
+
+        # ---- 2. message passing ----
+        self.gnn_layers = nn.ModuleList([GNNLayer(hidden_dim, heads, dropout, ffn_mult) for _ in range(num_layers)])
+
+        # ---- 3. post-processing ("post_mp" as in Colabs 3 and 4): one MLP shared by all zones ----
+        self.norm_out = nn.LayerNorm(hidden_dim)
+        self.post_mp = nn.Sequential(
+            nn.Linear(hidden_dim, mlp_hidden_dim),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(mlp_hidden_dim, mlp_hidden_dim),
+            nn.ReLU(),
+            nn.Linear(mlp_hidden_dim, 1),
+        )
+
+    def forward(self, history: torch.Tensor, day_inputs: torch.Tensor, extra: dict) -> torch.Tensor:
+        """Predict the price change of every zone in every hour of a batch of days.
+
+        history     (days, zones, 168, history_dim)   each zone's last week, up to the cutoff
+        day_inputs  (days, zones, 25, day_dim)        what we know about each hour of day D
+        extra       {"edge_index": the zone graph (2, number of links)}; it also holds the zone pairs of the
+                    spread loss, which the model does not use
+        returns     (days, zones, 25)                 the predicted change on last week's price (asinh units)
+        """
+        num_days, num_zones, num_hours, _ = day_inputs.shape
+
+        # ---- Step 1: pre-processing, a node embedding for every zone and hour ----
+
+        # 1a. Sum up each zone's last week with the GRU, then copy the summary to every hour of the day.
+        week = self.history_encoder(history.reshape(num_days * num_zones, *history.shape[2:]))
+        week = week.reshape(num_days, num_zones, 1, -1).expand(-1, -1, num_hours, -1)
+
+        # 1b. Join the week summary with each hour's inputs: the node embedding x, (days, zones, hours, hidden).
+        x = self.node_encoder(torch.cat([week, day_inputs], dim=-1))
+
+        # 1c. The hour mixer lets the hours of one day share information, forwards and backwards in time.
+        #     It only reads inputs known at the cutoff. Hours that do not exist (on 23- and 24-hour days) are
+        #     zero inputs at the end of the day.
+        mixer_input = torch.cat([week, day_inputs[..., self.mixer_columns]], dim=-1)
+        mixer_input = mixer_input.reshape(num_days * num_zones, num_hours, -1)
+        mixed, _ = self.hour_mixer(self.hour_mixer_in(mixer_input))
+        x = x + self.dropout(mixed.reshape(num_days, num_zones, num_hours, -1))     # skip connection
+
+        # ---- Step 2: message passing between linked zones ----
+
+        # One node per (day, hour, zone), ordered so that all zones of the same day and hour (one snapshot) are
+        # next to each other. Then the zone graph is copied once per snapshot.
+        x = x.permute(0, 2, 1, 3).reshape(num_days * num_hours * num_zones, -1)
+        edge_index = batch_snapshots(extra["edge_index"], num_snapshots=num_days * num_hours, num_zones=num_zones)
+
+        for layer in self.gnn_layers:
+            x = layer(x, edge_index)
+
+        # ---- Step 3: post-processing, one number per node ----
+
+        out = self.post_mp(self.norm_out(x))                                         # (nodes, 1)
+        return out.reshape(num_days, num_hours, num_zones).permute(0, 2, 1)         # (days, zones, hours)
 
 
-def _graph(cfg: dict, zones: list[str]) -> tuple[torch.Tensor | None, dict]:
-    """The zone graph of config key graph, as an edge_index over zone positions, and what to record about it."""
-    graph = cfg.get("graph", "interconnects")
-    if graph not in GRAPHS:
-        raise ValueError(f"unknown graph {graph!r}")
-    if graph == "none":
-        return None, {}
-    if graph == "self":
-        return torch.zeros((2, 0), dtype=torch.long), {}             # no links; GATv2 adds each zone's self-loop
-    real = G.zone_graph(zones)
-    ei = G.zone_graph(zones, shuffled=True, seed=cfg.get("graph_seed", cfg.get("seed", 0))) if graph == "shuffled" else real
-    kept = len(set(map(tuple, ei.T.tolist())) & set(map(tuple, real.T.tolist())))
-    return torch.as_tensor(ei), {"links": int(ei.shape[1]), "links_shared_with_real_graph": kept}
+def zone_edge_index(cfg: dict, zones: list[str]) -> tuple[torch.Tensor, dict]:
+    """The zone graph chosen by config key graph, as an edge_index (2, number of links) over zone positions,
+    and a few facts about it for the results file."""
+    graph_type = cfg.get("graph", "interconnects")
+    if graph_type not in GRAPHS:
+        raise ValueError(f"unknown graph {graph_type!r}; use one of {GRAPHS}")
+
+    # "self": no links; GATv2Conv adds a self-loop to every zone, so each zone only listens to itself
+    if graph_type == "self":
+        return torch.zeros((2, 0), dtype=torch.long), {}
+
+    real_links = graph.zone_graph(zones)
+    if graph_type == "shuffled":
+        links = graph.zone_graph(zones, shuffled=True, seed=cfg.get("graph_seed", cfg.get("seed", 0)))
+    else:
+        links = real_links
+
+    # how many links the graph shares with the real one (all of them, unless shuffled)
+    shared = set(map(tuple, links.T.tolist())) & set(map(tuple, real_links.T.tolist()))
+    return torch.as_tensor(links), {"links": int(links.shape[1]), "links_shared_with_real_graph": len(shared)}
 
 
-def _mixer_columns(cfg: dict, xday_cols: list[str]) -> list[int]:
-    """Positions of the day-D columns the cross-hour layer may read; [] when the layer is off."""
-    mixer = cfg.get("hour_mixer", "none")
-    if mixer == "none":
-        return []
-    if mixer != "bigru":
-        raise ValueError(f"unknown hour_mixer {mixer!r}")
+def mixer_columns(cfg: dict, day_columns: list[str]) -> list[int]:
+    """Positions of the day-D input columns the hour mixer may read (config key mixer_inputs: known or all)."""
     mixer_inputs = cfg.get("mixer_inputs", "known")
     if mixer_inputs not in ("known", "all"):
         raise ValueError(f"unknown mixer_inputs {mixer_inputs!r}")
-    readable = F.KNOWN_AT_CUTOFF + (F.ENGINEERED_AT_CUTOFF if mixer_inputs == "all" else [])
-    return [i for i, c in enumerate(xday_cols) if c in readable]
+
+    allowed = features.KNOWN_AT_CUTOFF
+    if mixer_inputs == "all":
+        allowed = allowed + features.ENGINEERED_AT_CUTOFF
+    return [position for position, column in enumerate(day_columns) if column in allowed]
 
 
-# ---- step 2 (epgnn.prepare): what the model reads, per split, and the input scaling ----
+# ---- Step 2 of the pipeline (epgnn.prepare): what the model reads, and the input scaling ----
 PREPARE_FAMILY = "torch"
 PREPARE_KEYS = ("feature_set", "history_window")
 
 
-def prepare(cfg: dict, s) -> dict[str, np.ndarray]:
-    return TS.arrays(s, cfg)
+def prepare(cfg: dict, split_samples: samples.Samples) -> dict[str, np.ndarray]:
+    """The arrays this model reads for one split: history windows, day-D inputs and the target."""
+    return tensors.arrays(split_samples, cfg)
 
 
-def prepare_scaling(fit_parts: list[dict]) -> dict[str, np.ndarray]:
-    return TS.fit_scaling(fit_parts)
+def prepare_scaling(fit_arrays: list[dict]) -> dict[str, np.ndarray]:
+    """The mean and standard deviation of every input, from the training splits only."""
+    return tensors.fit_scaling(fit_arrays)
 
 
-# ---- step 3 (epgnn.run): fit (or load weights), forecast, and fine-tune every month if the config says so ----
-def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
+# ---- Step 3 of the pipeline (epgnn.run): train, forecast, and fine-tune every month if asked ----
+def run(cfg: dict, data: dict) -> tuple[dict[str, np.ndarray], dict]:
+    """Build ZoneGAT from the config, train it (or load the weights of init_from), and forecast the eval splits.
+
+    data: the prepared data from epgnn.prepare.load: {"splits": {split: arrays}, "scaling": the input scaling}.
+    Returns ({split: forecast prices (samples, 25)}, info about the run for the results file)."""
     torch.manual_seed(cfg.get("seed", 0))
     zones = cfg.get("zones") or tables.zones()
     fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
-    parts = data["splits"]
+    split_arrays = data["splits"]
 
-    tens = {sp: TS.to_tensors(a, data["scaling"], zones) for sp, a in parts.items()}
-    for a in parts.values():                                       # the unscaled copies are not needed any more
-        a.pop("hist", None)
-        a.pop("xday", None)
-    train_t = {k: torch.cat([tens[sp][k] for sp in fit_splits]) for k in tens[fit_splits[0]]}
+    # 1. The inputs: scaled tensors of every split, ordered (days, zones, ...).
+    split_tensors = {split: tensors.to_tensors(arrays, data["scaling"], zones) for split, arrays in split_arrays.items()}
+    for arrays in split_arrays.values():          # free the unscaled copies, they are large
+        arrays.pop("history", None)
+        arrays.pop("day_inputs", None)
 
-    extra: dict = {"spread_pairs": TS.spread_pairs(zones)}
-    zz, graph_info = _graph(cfg, zones)
-    if zz is not None:
-        extra["zz"] = zz
-    mix_cols = _mixer_columns(cfg, [str(c) for c in parts[fit_splits[0]]["xday_cols"]])
+    # the training data: all fit splits joined along the day axis
+    train_tensors = {}
+    for name in split_tensors[fit_splits[0]]:
+        train_tensors[name] = torch.cat([split_tensors[split][name] for split in fit_splits])
 
-    graph = cfg.get("graph", "interconnects")
-    model = ZoneGAT(n_hist=train_t["hist"].shape[-1], n_day=train_t["xday"].shape[-1], hidden=cfg.get("hidden", 64),
-                    heads=cfg.get("heads", 4), layers=cfg.get("layers", 2), mlp_hidden=cfg.get("mlp_hidden", 128),
-                    dropout=cfg.get("dropout", 0.1), use_zz=graph != "none", ffn_mult=cfg.get("ffn_mult", 2),
-                    mix_cols=mix_cols)
-    bd = cfg.get("batch_days", 16)
-    train_b = T.DayBatches(train_t, bd, shuffle=True, seed=cfg.get("seed", 0))
-    val_b = T.DayBatches(tens["val"], bd, shuffle=False) if "val" in tens else None
+    # 2. The graph, and the tensors every batch shares: the zone graph (for the model) and the linked zone pairs
+    #    (for the spread loss).
+    edge_index, graph_info = zone_edge_index(cfg, zones)
+    extra = {"edge_index": edge_index, "spread_pairs": tensors.spread_pairs(zones)}
+
+    # 3. The model.
+    day_columns = [str(column) for column in split_arrays[fit_splits[0]]["day_columns"]]
+    model = ZoneGAT(
+        history_dim=train_tensors["history"].shape[-1],
+        day_dim=train_tensors["day_inputs"].shape[-1],
+        mixer_columns=mixer_columns(cfg, day_columns),
+        hidden_dim=cfg.get("hidden", 64),
+        heads=cfg.get("heads", 4),
+        num_layers=cfg.get("layers", 2),
+        mlp_hidden_dim=cfg.get("mlp_hidden", 128),
+        dropout=cfg.get("dropout", 0.1),
+        ffn_mult=cfg.get("ffn_mult", 2),
+    )
+
+    # 4. Train with early stopping on the validation split, or load the weights of an earlier run.
+    batch_days = cfg.get("batch_days", 16)
+    train_batches = loop.DayBatches(train_tensors, batch_days, shuffle=True, seed=cfg.get("seed", 0))
+    val_batches = None
+    if "val" in split_tensors:
+        val_batches = loop.DayBatches(split_tensors["val"], batch_days, shuffle=False)
+
     init_from = cfg.get("init_from")
-    if init_from:                       # the best-validation weights of an earlier run instead of a new fit
-        model.load_state_dict(torch.load(T.run_dir(init_from) / "model.pt", map_location="cpu"))
+    if init_from:
+        model.load_state_dict(torch.load(loop.run_dir(init_from) / "model.pt", map_location="cpu"))
         info = {"epochs": 0, "init_from": init_from}
         print(f"  weights of runs/{init_from}/model.pt, no fit", flush=True)
     else:
-        info = T.fit(model, train_b, val_b, cfg, extra, T.run_dir(cfg.get("name", "gat")))
-    info.update(n_params=sum(p.numel() for p in model.parameters()), graph=graph, **graph_info,
-                hour_mixer=cfg.get("hour_mixer", "none"), history_window=cfg.get("history_window", 168),
-                feature_set=cfg.get("feature_set", "own"), mixer_inputs=cfg.get("mixer_inputs", "known"),
-                mixer_columns=len(mix_cols), heads=cfg.get("heads", 4), layers=cfg.get("layers", 2))
-    run.info = info  # type: ignore[attr-defined]
+        info = loop.fit(model, train_batches, val_batches, cfg, extra, loop.run_dir(cfg.get("name", "gat")))
 
-    out = {sp: TS.to_prices(T.predict(model, T.DayBatches(tens[sp], bd, shuffle=False), extra, cfg.get("device")), parts[sp])
-           for sp in eval_splits}
-    if init_from:                       # the loaded model must forecast what the run it comes from forecast
+    info["n_params"] = sum(parameter.numel() for parameter in model.parameters())
+    info["graph"] = cfg.get("graph", "interconnects")
+    info.update(graph_info)
+    info["mixer_columns"] = len(model.mixer_columns)
+
+    # 5. Forecast every eval split, and turn the model output back into prices.
+    forecasts = {}
+    for split in eval_splits:
+        batches = loop.DayBatches(split_tensors[split], batch_days, shuffle=False)
+        output = loop.predict(model, batches, extra, cfg.get("device"))
+        forecasts[split] = tensors.to_prices(output, split_arrays[split])
+
+    # a model loaded from an earlier run must give that run's forecasts again
+    if init_from:
         info["init_check"] = {}
-        for sp, yhat in out.items():
-            f = T.run_dir(init_from) / f"pred_{sp}.npy"
-            if f.exists():
-                m = parts[sp]["mask"]
-                info["init_check"][sp] = float(np.abs(np.load(f)[m] - yhat[m]).max())
-                print(f"  {sp}: largest difference from the forecasts of {init_from}: {info['init_check'][sp]:.4f} EUR/MWh", flush=True)
-    roll_cfg = R.config(cfg)
-    if roll_cfg is not None:
-        out = _rolled(model, cfg, roll_cfg, fit_splits, eval_splits, parts, tens, out, extra, bd, info)
-    return out
+        for split, forecast in forecasts.items():
+            saved_file = loop.run_dir(init_from) / f"pred_{split}.npy"
+            if saved_file.exists():
+                mask = split_arrays[split]["mask"]
+                difference = float(np.abs(np.load(saved_file)[mask] - forecast[mask]).max())
+                info["init_check"][split] = difference
+                print(f"  {split}: largest difference from the forecasts of {init_from}: {difference:.4f} EUR/MWh", flush=True)
+
+    # 6. Monthly fine-tuning over the eval splits, if the config asks for it.
+    rolling_settings = rolling.config(cfg)
+    if rolling_settings is not None:
+        forecasts = _fine_tune_monthly(model, cfg, rolling_settings, split_arrays, split_tensors, forecasts, extra, info)
+
+    return forecasts, info
 
 
-def _rolled(model: nn.Module, cfg: dict, r: dict, fit_splits: list[str], eval_splits: list[str], parts: dict[str, dict],
-            tens: dict[str, dict], static: dict[str, np.ndarray], extra: dict, bd: int, info: dict) -> dict[str, np.ndarray]:
-    """Monthly fine-tuning over the eval splits (epgnn.training.rolling). Returns the rolling forecasts per split;
-    the forecasts of the initial fit are saved as pred_<split>_static.npy and scored in info["static_metrics"]."""
-    def split_days(sp: str) -> list[str]:          # the day order of the split's day-major tensors
-        day = parts[sp]["day"]
-        return [str(d) for d in day[:len(day) // tens[sp]["hist"].shape[1]]]
-    order = sorted(dict.fromkeys(fit_splits + eval_splits), key=lambda sp: split_days(sp)[0])
-    days = [d for sp in order for d in split_days(sp)]
-    if any(a >= b for a, b in zip(days, days[1:])):
+def _fine_tune_monthly(model: nn.Module, cfg: dict, settings: dict, split_arrays: dict[str, dict],
+                       split_tensors: dict[str, dict], first_forecasts: dict[str, np.ndarray], extra: dict,
+                       info: dict) -> dict[str, np.ndarray]:
+    """Forecast the eval splits month by month, training the model a little before every month
+    (epgnn.training.rolling). Returns the fine-tuned forecasts. The forecasts of the first fit are saved as
+    pred_<split>_static.npy and scored in info["static_metrics"]."""
+    fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
+
+    # the delivery days of a split, in the order of its tensors
+    def days_of(split: str) -> list[str]:
+        num_zones = split_tensors[split]["history"].shape[1]
+        sample_days = split_arrays[split]["day"]
+        return [str(day) for day in sample_days[:len(sample_days) // num_zones]]
+
+    # put all fit and eval days in date order and remember where each split's days are
+    splits_in_order = sorted(dict.fromkeys(fit_splits + eval_splits), key=lambda split: days_of(split)[0])
+    all_days = [day for split in splits_in_order for day in days_of(split)]
+    if any(earlier >= later for earlier, later in zip(all_days, all_days[1:])):
         raise ValueError("rolling needs fit and eval splits that do not overlap")
-    pos = {d: i for i, d in enumerate(days)}
-    where = {sp: np.array([pos[d] for d in split_days(sp)]) for sp in order}
-    last_fit = max(int(where[sp].max()) for sp in fit_splits)
-    eval_idx = np.concatenate([where[sp] for sp in eval_splits])
-    if eval_idx.min() <= last_fit:
+
+    position_of = {day: i for i, day in enumerate(all_days)}
+    positions = {split: np.array([position_of[day] for day in days_of(split)]) for split in splits_in_order}
+    last_fit_day = max(int(positions[split].max()) for split in fit_splits)
+    eval_positions = np.concatenate([positions[split] for split in eval_splits])
+    if eval_positions.min() <= last_fit_day:
         raise ValueError("rolling needs eval splits that start after the last fit day")
-    all_t = {k: torch.cat([tens[sp][k] for sp in order]) for k in tens[order[0]]}
-    pred, log = R.roll(model, all_t, days, eval_idx, last_fit, r, cfg, extra, bd)
-    out = {sp: TS.to_prices(pred[where[sp]], parts[sp]) for sp in eval_splits}
-    info["rolling"] = {**r, "months": log}
+
+    # roll through the eval months
+    all_tensors = {}
+    for name in split_tensors[splits_in_order[0]]:
+        all_tensors[name] = torch.cat([split_tensors[split][name] for split in splits_in_order])
+    output, monthly_log = rolling.roll(model, all_tensors, all_days, eval_positions, last_fit_day, settings, cfg,
+                                       extra, cfg.get("batch_days", 16))
+    forecasts = {split: tensors.to_prices(output[positions[split]], split_arrays[split]) for split in eval_splits}
+
+    # keep the log, the forecasts of the first fit with their scores, and the final weights
+    info["rolling"] = {**settings, "months": monthly_log}
     info["static_metrics"] = {}
-    rdir = T.run_dir(cfg.get("name", "gat"))
-    rdir.mkdir(parents=True, exist_ok=True)
-    for sp, yhat in static.items():
-        np.save(rdir / f"pred_{sp}_static.npy", yhat)
-        info["static_metrics"][sp] = metrics.score(P.samples(parts[sp]), yhat, parts[sp]["lag168"])
-        print(f"  static {sp}: mae={info['static_metrics'][sp]['all']['mae']:.2f}", flush=True)
-    torch.save(model.state_dict(), rdir / "model_rolled.pt")
-    return out
+    run_dir = loop.run_dir(cfg.get("name", "gat"))
+    run_dir.mkdir(parents=True, exist_ok=True)
+    for split, forecast in first_forecasts.items():
+        np.save(run_dir / f"pred_{split}_static.npy", forecast)
+        split_samples = samples.from_arrays(split_arrays[split])
+        info["static_metrics"][split] = metrics.score(split_samples, forecast, split_arrays[split]["lag168"])
+        print(f"  static {split}: mae={info['static_metrics'][split]['all']['mae']:.2f}", flush=True)
+    torch.save(model.state_dict(), run_dir / "model_rolled.pt")
+
+    return forecasts

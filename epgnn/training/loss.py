@@ -1,21 +1,31 @@
-"""The training loss of the torch models: masked L1 plus a spread term.
+"""The training loss of the two neural networks: L1 error plus a spread term.
 
-The target is the residual asinh(price) - asinh(base) (epgnn.data.scaling), shaped (B, Z, H) like the model
-output: B delivery days, Z zones, H hour slots. Slots that do not exist or have no price are masked out.
+The target is the change from the base price, asinh(price) - asinh(base price) (epgnn/data/scaling.py), with the
+same shape as the model output: (days, zones, 25 hours). Hours that do not exist or have no price are left out
+(the mask is False there).
 """
 import torch
 
 
-def masked_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor,
+def masked_loss(prediction: torch.Tensor, target: torch.Tensor, mask: torch.Tensor,
                 spread_pairs: torch.Tensor | None = None, spread_weight: float = 0.0) -> torch.Tensor:
-    """L1 on valid hours, plus `spread_weight` x L1 on the difference between the two zones of each
-    interconnected pair (spread_pairs: (2, P) zone indices), so the model is also judged on spreads."""
-    m = mask.float()
-    err = (pred - target).abs()
-    loss = (err * m).sum() / m.sum().clamp(min=1)
+    """The L1 error over the hours where the mask is True, plus `spread_weight` times the L1 error of the spreads.
+
+    The spread of two linked zones is the difference between their prices. Getting it right matters for trading
+    across a border, so the model is also judged on it. spread_pairs: (2, number of pairs) zone positions."""
+    mask = mask.float()
+
+    # L1 error, averaged over the hours that have a target
+    error = (prediction - target).abs()
+    loss = (error * mask).sum() / mask.sum().clamp(min=1)
+
+    # spread term: the error of the predicted price difference between linked zones
     if spread_pairs is not None and spread_weight > 0:
-        a, b = spread_pairs
-        mm = m[:, a] * m[:, b]
-        sp = ((pred[:, a] - pred[:, b]) - (target[:, a] - target[:, b])).abs()
-        loss = loss + spread_weight * (sp * mm).sum() / mm.sum().clamp(min=1)
+        zone_a, zone_b = spread_pairs
+        pair_mask = mask[:, zone_a] * mask[:, zone_b]
+        predicted_spread = prediction[:, zone_a] - prediction[:, zone_b]
+        true_spread = target[:, zone_a] - target[:, zone_b]
+        spread_error = (predicted_spread - true_spread).abs()
+        loss = loss + spread_weight * (spread_error * pair_mask).sum() / pair_mask.sum().clamp(min=1)
+
     return loss

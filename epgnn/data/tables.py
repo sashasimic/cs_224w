@@ -21,37 +21,39 @@ NODE_COLUMNS = ["ts_utc", "zone", "delivery_date", "hour_local", "dow", "month",
 
 
 def _zone_table() -> Path:
+    """Local path of the pinned zone_features_hourly parquet."""
     try:
         return dataset_path("zone_features_hourly", "zone_features_hourly.parquet")
-    except KeyError as e:
-        raise KeyError("zone_features_hourly is not pinned; run: scripts/datasets.py pull zone_features_hourly@v1.4 --pin") from e
+    except KeyError as error:
+        raise KeyError("zone_features_hourly is not pinned; run: scripts/datasets.py pull zone_features_hourly@v1.4 --pin") from error
 
 
 @lru_cache(maxsize=1)
 def nodes() -> pd.DataFrame:
     """The base columns of the zone table (NODE_COLUMNS): one row per (zone, hour), sorted by zone then ts_utc."""
-    df = pd.read_parquet(_zone_table(), columns=NODE_COLUMNS)
-    return df.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
+    table = pd.read_parquet(_zone_table(), columns=NODE_COLUMNS)
+    return table.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
 
 
 @lru_cache(maxsize=4)
 def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
     """Derived columns of the zone table, in the row order of nodes(): the engineered columns built by
-    epgnn.pipeline on branch skl (v1.0) plus the wind and solar forecast columns (v1.1), nine generation-outage columns
+    Sophie-An's feature pipeline (v1.0) plus the wind and solar forecast columns (v1.1), nine generation-outage columns
     (v1.2) and the morning-weather columns (v1.3, ten zones; all 45 from v1.4). The code that computed the last three
     groups is on branches experiments_windsolar and experiments_outages."""
-    df = pd.read_parquet(_zone_table(), columns=["zone", "ts_utc", *cols]).sort_values(["zone", "ts_utc"]).reset_index(drop=True)
-    n = nodes()
-    assert len(df) == len(n) and (df.zone == n.zone).all() and (df.ts_utc == n.ts_utc).all(), \
+    table = pd.read_parquet(_zone_table(), columns=["zone", "ts_utc", *cols])
+    table = table.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
+    base = nodes()
+    assert len(table) == len(base) and (table.zone == base.zone).all() and (table.ts_utc == base.ts_utc).all(), \
         "engineered columns not in the row order of nodes()"
-    return df[list(cols)]
+    return table[list(cols)]
 
 
 @lru_cache(maxsize=1)
 def edge_pairs() -> pd.DataFrame:
     """The directed interconnector list: distinct (from_zone, to_zone) of zone_edges_hourly, in table order."""
-    e = pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"), columns=["from_zone", "to_zone"])
-    return e.drop_duplicates().reset_index(drop=True)
+    links = pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"), columns=["from_zone", "to_zone"])
+    return links.drop_duplicates().reset_index(drop=True)
 
 
 @lru_cache(maxsize=1)

@@ -17,17 +17,20 @@ DATASETS = ROOT / "datasets"
 
 @lru_cache(maxsize=1)
 def manifest() -> dict:
+    """configs/datasets.json: the pinned version and file checksums of every dataset."""
     return json.loads(MANIFEST.read_text())
 
 
 def dataset_path(name: str, filename: str) -> Path:
     """Local path of one file of a dataset, at the manifest's version."""
-    ds = manifest()["datasets"][name]
-    if filename not in ds["files"]:
-        raise KeyError(f"{filename!r} is not a file of dataset {name!r} {ds['version']}; "
-                       f"known: {sorted(ds['files'])}")
-    f = Path(filename)
-    p = DATASETS / f"{f.stem}_{ds['version']}{f.suffix}"
-    if not p.exists():
-        raise FileNotFoundError(f"{p} missing; run scripts/datasets.py pull {name}")
-    return p
+    dataset = manifest()["datasets"][name]
+    if filename not in dataset["files"]:
+        raise KeyError(f"{filename!r} is not a file of dataset {name!r} {dataset['version']}; "
+                       f"known: {sorted(dataset['files'])}")
+
+    # on disk the version is added to the file name, e.g. zone_edges_hourly_v1.0.parquet
+    file = Path(filename)
+    path = DATASETS / f"{file.stem}_{dataset['version']}{file.suffix}"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} missing; run scripts/datasets.py pull {name}")
+    return path

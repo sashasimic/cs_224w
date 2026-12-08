@@ -1,78 +1,92 @@
-"""Wind and solar forecast and morning-weather inputs as a model reads them: the stored columns of zone_features_hourly.
-Run from the repository root: python -m pytest tests/test_weather_inputs.py
+"""The wind and solar forecast and morning-weather inputs, as a model reads them: the stored columns of
+zone_features_hourly. Run from the repository root: python -m pytest tests/test_weather_inputs.py
 
 The columns were computed from the raw tables entsoe_wind_solar_forecast and morning_weather_gfs. That code and its
 tests (every column depends on earlier hours only; the shares, capacity fractions and fleet sizes are the raw values)
-are on branch experiments_windsolar. Here, with the stored table alone:
-
-  1. samples.day_inputs returns the stored values of the best model's wind/solar and weather columns, with the has: flags
-  2. a _lag24 wind and solar column is the stored plain column of 24 hours earlier
-  3. on the 25-hour day the last slot of a _lag24 column takes the previous slot, not day D's own first hour
+are on branch experiments_windsolar. Here, with the stored table alone, we check that:
+  1. samples.day_inputs returns the stored values of the best model's wind, solar and weather columns, and the
+     has: flags say which zones have them
+  2. a _lag24 wind and solar column is the plain column of 24 hours earlier
+  3. on the 25-hour day, the last hour of a _lag24 column takes the previous hour's value, not day D's first hour
   4. the best model's input set holds no outcome and no ENTSO-E forecast of the delivery hour; the strict
-     known-at-cutoff list holds none of these columns; the cross-hour layer's list holds all of them
+     known-at-cutoff list holds none of these columns; the hour mixer's list holds all of them
 """
 import numpy as np
 import pandas as pd
 
-from epgnn.data import features as F
-from epgnn.data import samples as S
-from epgnn.data import tables
+from epgnn.data import features, samples, tables
 
 BEST = "own_asof+engineered+jao_lag24+ws_lag24+gfs"
-STORED = F.WINDSOLAR_LAG24 + F.GFS
-H1 = S.HOUR_NS
+STORED = features.WINDSOLAR_LAG24 + features.GFS
+ONE_HOUR = samples.ONE_HOUR_NS
 
 
-def _stored(cols: list[str]) -> dict[str, pd.Series]:
-    n = tables.nodes()
-    t = tables.engineered(tuple(cols))
-    return {c: pd.Series(t[c].to_numpy(), index=pd.MultiIndex.from_arrays([n.zone, n.ts_utc])) for c in cols}
+def _stored(columns: list[str]) -> dict[str, pd.Series]:
+    """The stored values of the columns, indexed by (zone, hour)."""
+    table = tables.nodes()
+    engineered = tables.engineered(tuple(columns))
+    index = pd.MultiIndex.from_arrays([table.zone, table.ts_utc])
+    return {column: pd.Series(engineered[column].to_numpy(), index=index) for column in columns}
 
 
 def test_day_inputs_return_the_stored_values_and_the_flags() -> None:
-    s = S.build("val", ["FR", "CZ", "GB", "AT"])
-    cols = F.day_d_columns(BEST)
-    x = S.day_inputs(s, cols)
-    ser = _stored(STORED)
-    row = {z: int(np.flatnonzero((s.zone == z) & (s.day == "2024-07-10"))[0]) for z in ("FR", "CZ", "GB", "AT")}
-    keys = pd.MultiIndex.from_arrays([np.repeat("FR", 24), pd.to_datetime(s.hours[row["FR"], :24], utc=True)])
-    for c in STORED:
-        assert np.array_equal(x[row["FR"], :24, cols.index(c)], ser[c].reindex(keys).to_numpy(), equal_nan=True), c
-    hs, hw = cols.index(F.HAS + "ws_solar_share_lag24"), cols.index(F.HAS + "ws_wind_share_lag24")
-    flags = {z: (x[i, :24, hs], x[i, :24, hw]) for z, i in row.items()}
+    zones = ["FR", "CZ", "GB", "AT"]
+    split_samples = samples.build("val", zones)
+    columns = features.day_d_columns(BEST)
+    inputs = samples.day_inputs(split_samples, columns)
+    stored = _stored(STORED)
+    row = {zone: int(np.flatnonzero((split_samples.zone == zone) & (split_samples.day == "2024-07-10"))[0]) for zone in zones}
+
+    # France on 2024-07-10: the inputs are the stored values
+    keys = pd.MultiIndex.from_arrays([np.repeat("FR", 24), pd.to_datetime(split_samples.hours[row["FR"], :24], utc=True)])
+    for column in STORED:
+        assert np.array_equal(inputs[row["FR"], :24, columns.index(column)], stored[column].reindex(keys).to_numpy(), equal_nan=True), column
+
+    # the has: flags of the solar and wind forecasts
+    has_solar = columns.index(features.HAS + "ws_solar_share_lag24")
+    has_wind = columns.index(features.HAS + "ws_wind_share_lag24")
+    flags = {zone: (inputs[i, :24, has_solar], inputs[i, :24, has_wind]) for zone, i in row.items()}
     assert (flags["FR"][0] == 1).all() and (flags["FR"][1] == 1).all()
-    assert (flags["CZ"][0] == 1).all() and (flags["CZ"][1] == 0).all()                 # CZ reports no wind forecast
-    assert (flags["GB"][0] == 0).all() and (flags["GB"][1] == 0).all()                 # GB stopped in 2021
-    g = cols.index(F.HAS + "gfs_wind_cf")
-    assert (x[row["FR"], :24, g] == 1).all() and (x[row["AT"], :24, g] == 1).all()     # the weather covers all 45 zones
+    assert (flags["CZ"][0] == 1).all() and (flags["CZ"][1] == 0).all()        # CZ reports no wind forecast
+    assert (flags["GB"][0] == 0).all() and (flags["GB"][1] == 0).all()        # GB stopped reporting in 2021
+
+    # the morning weather covers all 45 zones
+    has_weather = columns.index(features.HAS + "gfs_wind_cf")
+    assert (inputs[row["FR"], :24, has_weather] == 1).all() and (inputs[row["AT"], :24, has_weather] == 1).all()
 
 
 def test_lag24_columns_are_the_plain_columns_of_24_hours_earlier() -> None:
-    n = tables.nodes()
-    g = (n.zone == "ES").to_numpy()
-    assert (np.diff(n.ts_utc[g].astype("int64").to_numpy()) == H1).all()               # one zone: consecutive hours
-    t = tables.engineered(tuple(F.WINDSOLAR + F.WINDSOLAR_LAG24))[g].reset_index(drop=True)
-    for c in F.WINDSOLAR:
-        assert np.array_equal(t[c + "_lag24"].to_numpy()[24:], t[c].to_numpy()[:-24], equal_nan=True), c
+    table = tables.nodes()
+    spain = (table.zone == "ES").to_numpy()
+    assert (np.diff(table.ts_utc[spain].astype("int64").to_numpy()) == ONE_HOUR).all()   # one zone: consecutive hours
+
+    engineered = tables.engineered(tuple(features.WINDSOLAR + features.WINDSOLAR_LAG24))[spain].reset_index(drop=True)
+    for column in features.WINDSOLAR:
+        lagged = engineered[column + "_lag24"].to_numpy()[24:]
+        plain_day_before = engineered[column].to_numpy()[:-24]
+        assert np.array_equal(lagged, plain_day_before, equal_nan=True), column
 
 
 def test_the_25_hour_day_does_not_read_day_d() -> None:
-    s = S.build("val", ["FR"])                                                         # val holds 2024-10-27
-    cols = F.day_d_columns(BEST)
-    x = S.day_inputs(s, cols)
-    long = int(np.flatnonzero(s.day == "2024-10-27")[0])
-    assert (s.hours[long] >= 0).all()
-    for c in F.WINDSOLAR_LAG24:
-        j = cols.index(c)
-        assert np.array_equal(x[long, 24, j], x[long, 23, j], equal_nan=True), c
+    split_samples = samples.build("val", ["FR"])                                # val holds 2024-10-27
+    columns = features.day_d_columns(BEST)
+    inputs = samples.day_inputs(split_samples, columns)
+    long_day = int(np.flatnonzero(split_samples.day == "2024-10-27")[0])
+    assert (split_samples.hours[long_day] >= 0).all()
+
+    for column in features.WINDSOLAR_LAG24:
+        position = columns.index(column)
+        assert np.array_equal(inputs[long_day, 24, position], inputs[long_day, 23, position], equal_nan=True), column
 
 
 def test_input_sets_and_cutoff_lists() -> None:
-    cols = F.day_d_columns(BEST)                                                       # raises on a day-D outcome
-    assert len(cols) == len(set(cols))
-    assert not set(cols) & set(F.WINDSOLAR)                                            # no forecast of the delivery hour
-    best = set(cols)
-    assert set(F.WINDSOLAR_LAG24 + F.WINDSOLAR_HAS_LAG24 + F.GFS + F.GFS_HAS) <= best
-    assert not set(F.KNOWN_AT_CUTOFF) & set(STORED)
-    assert set(F.WINDSOLAR_LAG24 + F.WINDSOLAR_HAS_LAG24 + F.GFS + F.GFS_HAS) <= set(F.ENGINEERED_AT_CUTOFF)
-    assert set(F.WINDSOLAR_LAG24) <= set(F.LAG24_COLUMNS) and not set(F.GFS) & set(F.LAG24_COLUMNS)
+    columns = features.day_d_columns(BEST)                                      # raises on an outcome of day D
+    assert len(columns) == len(set(columns))
+    assert not set(columns) & set(features.WINDSOLAR)                           # no forecast of the delivery hour
+
+    weather_columns = set(features.WINDSOLAR_LAG24 + features.WINDSOLAR_HAS_LAG24 + features.GFS + features.GFS_HAS)
+    assert weather_columns <= set(columns)
+    assert not set(features.KNOWN_AT_CUTOFF) & set(STORED)
+    assert weather_columns <= set(features.ENGINEERED_AT_CUTOFF)
+    assert set(features.WINDSOLAR_LAG24) <= set(features.LAG24_COLUMNS)
+    assert not set(features.GFS) & set(features.LAG24_COLUMNS)

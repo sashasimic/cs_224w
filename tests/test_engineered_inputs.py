@@ -1,117 +1,164 @@
-"""Engineered day-D inputs from zone_features_hourly: nothing in them may come from after the cutoff.
+"""The engineered day-D inputs from zone_features_hourly: nothing in them may come from after the cutoff.
 Run from the repository root: python -m pytest tests/test_engineered_inputs.py
 
-The columns are computed by epgnn.pipeline on branch skl, so they cannot be rebuilt here from a table whose
-future has been destroyed. Each group is checked against the node table instead:
-  1. on an ordinary day the inputs are the engineered table's values, and the old inputs are unchanged
-  2. cutoff-safe weather is the observation 24 h back where that hour was over by the cutoff, else 48 h back
-  3. on the 25-hour day every 24-hour-lag column takes the previous slot's value in the last slot
-  4. yesterday's price statistics are statistics of prices before day D, also on the 25-hour day
-  5. the lagged JAO exposure is the exposure 24 hours earlier
-  6. the list the cross-hour layer may read holds no outcome and no weather observed after the cutoff
+The columns are computed by Sophie-An's feature pipeline, which is not part of this repository, so we cannot rebuild
+them here from a table whose future has been destroyed. Instead, each group is checked against the zone table:
+  1. on an ordinary day the inputs are the table's values, and the base inputs are unchanged
+  2. the cutoff-safe weather is the observation 24 hours back if that hour was over by the cutoff, else 48 hours back
+  3. on the 25-hour day, every 24-hour-lag column takes the previous hour's value in the last hour
+  4. yesterday's price statistics are computed from prices before day D, also on the 25-hour day
+  5. the lagged constraint exposure (JAO) is the exposure 24 hours earlier
+  6. the columns the hour mixer may read hold no outcome and no weather observed after the cutoff
 """
 import numpy as np
 import pandas as pd
 
-from epgnn.data import features as F
-from epgnn.data import samples as S
-from epgnn.data import tables
+from epgnn.data import features, samples, tables
 
 ZONES = ["FR", "DE_LU", "PL", "ES"]
-SPLIT = "val"            # Apr 2024 - Mar 2025: holds the 25-hour day 2024-10-27 and the 23-hour day 2025-03-30
-ALL = F.OWN_ASOF + F.ENGINEERED + F.JAO_EXPOSURE_LAG24 + [F.HAS + F.JAO_EXPOSURE_LAG24[0]] + F.JAO_EXPOSURE + [F.HAS + F.JAO_EXPOSURE[0]]
-H1 = S.HOUR_NS
+SPLIT = "val"            # April 2024 to March 2025: holds the 25-hour day 2024-10-27 and the 23-hour day 2025-03-30
+ALL_COLUMNS = (features.OWN_ASOF + features.ENGINEERED
+               + features.JAO_EXPOSURE_LAG24 + [features.HAS + features.JAO_EXPOSURE_LAG24[0]]
+               + features.JAO_EXPOSURE + [features.HAS + features.JAO_EXPOSURE[0]])
+ONE_HOUR = samples.ONE_HOUR_NS
 
 
-def _samples() -> S.Samples:
-    return S.build(SPLIT, ZONES)
+def _samples() -> samples.Samples:
+    return samples.build(SPLIT, ZONES)
 
 
-def _lookup(col: str, zone: np.ndarray, hours: np.ndarray) -> np.ndarray:
-    """Values of a node-table or engineered column at (zone, hour); NaN where there is no such row."""
-    n = tables.nodes()
-    src = n[col] if col in n.columns else tables.engineered((col,))[col]
-    ser = pd.Series(src.to_numpy(dtype="float32"), index=pd.MultiIndex.from_arrays([n.zone, n.ts_utc]))
+def _table_values(column: str, zone: np.ndarray, hours: np.ndarray) -> np.ndarray:
+    """The values of a zone-table column at (zone, hour); NaN where the table has no such row."""
+    table = tables.nodes()
+    values = table[column] if column in table.columns else tables.engineered((column,))[column]
+    by_zone_and_hour = pd.Series(values.to_numpy(dtype="float32"), index=pd.MultiIndex.from_arrays([table.zone, table.ts_utc]))
     keys = pd.MultiIndex.from_arrays([zone, pd.to_datetime(hours, utc=True)])
-    return ser.reindex(keys).to_numpy()
+    return by_zone_and_hour.reindex(keys).to_numpy()
+
+
+def _sample_row(split_samples: samples.Samples, zone: str, day: str) -> int:
+    """The row of one (zone, day) sample."""
+    return int(np.flatnonzero((split_samples.zone == zone) & (split_samples.day == day))[0])
 
 
 def test_inputs_are_the_table_values_on_an_ordinary_day() -> None:
-    s = _samples()
-    x = S.day_inputs(s, ALL)
-    i = int(np.flatnonzero((s.zone == "FR") & (s.day == "2024-07-10"))[0])
-    for j, c in enumerate(ALL):
-        want = _lookup(c[len(F.HAS):] if c.startswith(F.HAS) else c, np.repeat("FR", 24), s.hours[i, :24])
-        want = np.isfinite(want).astype("float32") if c.startswith(F.HAS) else want
-        assert np.array_equal(x[i, :24, j], want, equal_nan=True), c
-    assert np.isnan(x[i, 24]).all()                                         # a 24-hour day has no 25th slot
-    assert (x[i, :24, ALL.index(F.HAS + "jao_n_exposed")] == 1).all()       # FR is a Core zone, 2024 is after go-live
-    es = int(np.flatnonzero((s.zone == "ES") & (s.day == "2024-07-10"))[0])
-    assert (x[es, :24, ALL.index(F.HAS + "jao_n_exposed")] == 0).all()      # ES is outside Core
-    own = S.day_inputs(s, F.OWN)                                            # the old feature set, same path
-    for j, c in enumerate(F.OWN):
-        assert np.array_equal(own[i, :24, j], _lookup(c, np.repeat("FR", 24), s.hours[i, :24]), equal_nan=True), c
+    split_samples = _samples()
+    inputs = samples.day_inputs(split_samples, ALL_COLUMNS)
+    france = _sample_row(split_samples, "FR", "2024-07-10")
+    france_hours = split_samples.hours[france, :24]
+
+    for position, column in enumerate(ALL_COLUMNS):
+        if column.startswith(features.HAS):
+            expected = np.isfinite(_table_values(column[len(features.HAS):], np.repeat("FR", 24), france_hours)).astype("float32")
+        else:
+            expected = _table_values(column, np.repeat("FR", 24), france_hours)
+        assert np.array_equal(inputs[france, :24, position], expected, equal_nan=True), column
+
+    assert np.isnan(inputs[france, 24]).all()                       # a 24-hour day has no 25th hour
+
+    # the has: flag of the constraint exposure: FR is a Core zone (and 2024 is after go-live), ES is not
+    has_exposure = ALL_COLUMNS.index(features.HAS + "jao_n_exposed")
+    assert (inputs[france, :24, has_exposure] == 1).all()
+    spain = _sample_row(split_samples, "ES", "2024-07-10")
+    assert (inputs[spain, :24, has_exposure] == 0).all()
+
+    # the base feature set goes through the same code and is unchanged
+    base_inputs = samples.day_inputs(split_samples, features.OWN)
+    for position, column in enumerate(features.OWN):
+        expected = _table_values(column, np.repeat("FR", 24), france_hours)
+        assert np.array_equal(base_inputs[france, :24, position], expected, equal_nan=True), column
 
 
 def test_asof_weather_was_observed_by_the_cutoff() -> None:
-    s = _samples()
-    x = S.day_inputs(s, F.WEATHER_ASOF)
-    cutoff = (pd.DatetimeIndex(pd.to_datetime(s.day, utc=True)) - pd.Timedelta(days=1) + pd.Timedelta(hours=S.CUTOFF_UTC)).asi8
-    r, c = np.nonzero(s.hours >= 0)
-    t = s.hours[r, c]
-    source = np.where(t - 24 * H1 <= cutoff[r], t - 24 * H1, t - 48 * H1)   # the hour the value must come from
-    assert (source <= cutoff[r]).all() and (t - 24 * H1 > cutoff[r]).any() and (t - 24 * H1 <= cutoff[r]).any()
-    for j, col in enumerate(F.WEATHER_ASOF):
-        want = _lookup(col[:-len("_asof")], s.zone[r], source)
-        assert np.isfinite(want).mean() > 0.99 and np.array_equal(x[r, c, j], want, equal_nan=True), col
+    split_samples = _samples()
+    inputs = samples.day_inputs(split_samples, features.WEATHER_ASOF)
+    delivery_day = pd.DatetimeIndex(pd.to_datetime(split_samples.day, utc=True))
+    cutoff = (delivery_day - pd.Timedelta(days=1) + pd.Timedelta(hours=samples.CUTOFF_UTC)).asi8
+
+    rows, slots = np.nonzero(split_samples.hours >= 0)
+    hour = split_samples.hours[rows, slots]
+
+    # the hour each value must come from: 24 hours back if that was before the cutoff, else 48 hours back
+    source = np.where(hour - 24 * ONE_HOUR <= cutoff[rows], hour - 24 * ONE_HOUR, hour - 48 * ONE_HOUR)
+    assert (source <= cutoff[rows]).all()
+    assert (hour - 24 * ONE_HOUR > cutoff[rows]).any() and (hour - 24 * ONE_HOUR <= cutoff[rows]).any()   # both cases occur
+
+    for position, column in enumerate(features.WEATHER_ASOF):
+        expected = _table_values(column[:-len("_asof")], split_samples.zone[rows], source)
+        assert np.isfinite(expected).mean() > 0.99, column
+        assert np.array_equal(inputs[rows, slots, position], expected, equal_nan=True), column
 
 
 def test_lag24_columns_do_not_read_day_d_on_the_25_hour_day() -> None:
-    s = _samples()
-    cols = F.LAG24_COLUMNS + [F.HAS + F.JAO_EXPOSURE_LAG24[0]]
-    x = S.day_inputs(s, cols)
-    rows, slots = np.nonzero((s.hours >= 0) & (s.hours - 24 * H1 >= s.hours[:, :1]))
+    split_samples = _samples()
+    columns = features.LAG24_COLUMNS + [features.HAS + features.JAO_EXPOSURE_LAG24[0]]
+    inputs = samples.day_inputs(split_samples, columns)
+
+    # the 25th hour of the 25-hour day, one per zone
+    hours = split_samples.hours
+    rows, slots = np.nonzero((hours >= 0) & (hours - 24 * ONE_HOUR >= hours[:, :1]))
     assert len(rows) == len(ZONES) and (slots == 24).all(), "expected one 25-hour day per zone"
-    assert np.array_equal(x[rows, slots], x[rows, slots - 1], equal_nan=True)
-    for j, c in enumerate(F.LAG24_COLUMNS):                                 # and the table's own value there is day D's
-        raw = _lookup(c, s.zone[rows], s.hours[rows, slots])
-        both = np.isfinite(raw) & np.isfinite(x[rows, slots, j])
-        if c.startswith("price") or c.startswith("europe") or c.startswith("nb_"):
-            assert both.any() and not np.allclose(raw[both], x[rows, slots, j][both]), c
+
+    # it takes the value of the hour before
+    assert np.array_equal(inputs[rows, slots], inputs[rows, slots - 1], equal_nan=True)
+
+    # while the table's own value there would be a value of day D
+    for position, column in enumerate(features.LAG24_COLUMNS):
+        table_value = _table_values(column, split_samples.zone[rows], hours[rows, slots])
+        both = np.isfinite(table_value) & np.isfinite(inputs[rows, slots, position])
+        if column.startswith("price") or column.startswith("europe") or column.startswith("nb_"):
+            assert both.any() and not np.allclose(table_value[both], inputs[rows, slots, position][both]), column
 
 
 def test_yesterdays_price_statistics_use_only_prices_before_day_d() -> None:
-    s = _samples()
-    x = S.day_inputs(s, ["price_lag24"] + F.PRICE_D1)
-    lag = x[..., 0].copy()                                   # guarded: no slot reads day D (tests/test_no_peek.py)
-    long = (s.hours >= 0).sum(axis=1) == 25
-    lag[long, 24] = np.nan                                   # on the 25-hour day slots 0..23 are the 24 hours of D-1
-    p = pd.DataFrame(lag)
-    want = {"price_d1_mean": p.mean(axis=1), "price_d1_min": p.min(axis=1), "price_d1_max": p.max(axis=1), "price_d1_std": p.std(axis=1)}
-    for j, c in enumerate(F.PRICE_D1, start=1):
-        got, w = x[:, 0, j], want[c].to_numpy(dtype="float32")
-        ok = np.isfinite(w)
-        assert ok.mean() > 0.95 and np.allclose(got[ok], w[ok], rtol=1e-4, atol=1e-3), c
-        assert (np.nanmax(x[..., j], axis=1) == np.nanmin(x[..., j], axis=1))[ok].all(), c     # one value per day
-    i = int(np.flatnonzero(long & (s.zone == "FR"))[0])      # FR on 2024-10-27: the mean is the mean price of 2024-10-26
+    split_samples = _samples()
+    inputs = samples.day_inputs(split_samples, ["price_lag24"] + features.PRICE_D1)
+
+    # yesterday's prices: price_lag24 (already safe, see tests/test_no_peek.py); on the 25-hour day hours 0 to 23
+    # are the 24 hours of D-1, so its 25th hour is left out
+    yesterday = inputs[..., 0].copy()
+    long_day = (split_samples.hours >= 0).sum(axis=1) == 25
+    yesterday[long_day, 24] = np.nan
+    prices = pd.DataFrame(yesterday)
+    expected = {"price_d1_mean": prices.mean(axis=1), "price_d1_min": prices.min(axis=1),
+                "price_d1_max": prices.max(axis=1), "price_d1_std": prices.std(axis=1)}
+
+    for position, column in enumerate(features.PRICE_D1, start=1):
+        got = inputs[:, 0, position]
+        want = expected[column].to_numpy(dtype="float32")
+        has_value = np.isfinite(want)
+        assert has_value.mean() > 0.95 and np.allclose(got[has_value], want[has_value], rtol=1e-4, atol=1e-3), column
+        # one value for the whole day
+        same_all_day = np.nanmax(inputs[..., position], axis=1) == np.nanmin(inputs[..., position], axis=1)
+        assert same_all_day[has_value].all(), column
+
+    # FR on 2024-10-27 (25 hours): the mean is the mean price of 2024-10-26
+    france = int(np.flatnonzero(long_day & (split_samples.zone == "FR"))[0])
     day_before = tables.nodes().query("zone == 'FR' and delivery_date == '2024-10-26'").price.mean()
-    assert abs(float(x[i, 0, 1]) - day_before) < 1e-2
-    table = _lookup("price_d1_mean", np.array(["FR"]), s.hours[i, :1])[0]
-    assert abs(float(table) - day_before) > 1e-3             # the table's own value includes a price of 2024-10-27
+    assert abs(float(inputs[france, 0, 1]) - day_before) < 1e-2
+
+    # the table's own value includes a price of 2024-10-27 itself
+    table_value = _table_values("price_d1_mean", np.array(["FR"]), split_samples.hours[france, :1])[0]
+    assert abs(float(table_value) - day_before) > 1e-3
 
 
 def test_lagged_exposure_is_the_exposure_24_hours_earlier() -> None:
-    s = _samples()
-    x = S.day_inputs(s, F.JAO_EXPOSURE_LAG24)
-    i = int(np.flatnonzero((s.zone == "FR") & (s.day == "2024-07-10"))[0])
-    for j, c in enumerate(F.JAO_EXPOSURE):
-        want = _lookup(c, np.repeat("FR", 24), s.hours[i, :24] - 24 * H1)
-        assert np.isfinite(want).any() and np.array_equal(x[i, :24, j], want, equal_nan=True), c
+    split_samples = _samples()
+    inputs = samples.day_inputs(split_samples, features.JAO_EXPOSURE_LAG24)
+    france = _sample_row(split_samples, "FR", "2024-07-10")
+
+    for position, column in enumerate(features.JAO_EXPOSURE):
+        expected = _table_values(column, np.repeat("FR", 24), split_samples.hours[france, :24] - 24 * ONE_HOUR)
+        assert np.isfinite(expected).any(), column
+        assert np.array_equal(inputs[france, :24, position], expected, equal_nan=True), column
 
 
 def test_cross_hour_list_is_clean() -> None:
-    readable = F.KNOWN_AT_CUTOFF + F.ENGINEERED_AT_CUTOFF
-    unsafe = set(F.OUTCOMES) | set(F.WEATHER_PERFECT) | {c for c in F.OWN if c.endswith("_lag24") and not c.startswith("price")}
+    readable = features.KNOWN_AT_CUTOFF + features.ENGINEERED_AT_CUTOFF
+    lag24_weather = {column for column in features.OWN if column.endswith("_lag24") and not column.startswith("price")}
+    unsafe = set(features.OUTCOMES) | set(features.WEATHER_PERFECT) | lag24_weather
     assert not unsafe & set(readable)
-    best = F.day_d_columns("own_asof+engineered+jao_lag24+ws_lag24+gfs")
-    assert set(best) <= set(readable)                                       # with mixer_inputs: all it reads every column
+
+    # with mixer_inputs: all, the hour mixer reads every column of the best model's feature set
+    best = features.day_d_columns("own_asof+engineered+jao_lag24+ws_lag24+gfs")
+    assert set(best) <= set(readable)

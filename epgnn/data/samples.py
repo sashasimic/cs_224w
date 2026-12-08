@@ -1,128 +1,176 @@
-"""Samples: one per (zone, delivery day). Every model is trained and scored on the same samples.
+"""Samples: one sample per (zone, delivery day). Every model is trained and scored on the same samples.
 
-For a delivery day D (Brussels calendar day) a sample provides
-  - targets: the hourly prices of D, as a (H,) vector with a validity mask (H = 25 slots: 23/24/25-hour days)
-  - day-D inputs: per-hour features known at gate closure, (H, n_features)
-  - history: the W hours ending at the cutoff (D-1 at CUTOFF_UTC), (W, n_history_cols)
+For a zone and a delivery day D (a calendar day in Brussels time), a sample holds:
+  - the target: the prices of the hours of D, and a mask that says which hours have a price
+  - the day-D inputs: for every hour of D, the values known at the cutoff            (day_inputs())
+  - the history: the last hours before the cutoff (168 = one week)                    (history())
+
+A delivery day has 24 hours, except on the two days the clocks change (23 and 25 hours), so every sample has 25
+hour slots; the slots a day does not have are empty (NaN, or -1 in Samples.hours).
+
+build(split) makes the samples of a split. epgnn.prepare saves them next to the model inputs, and from_arrays()
+turns a prepared split back into Samples for scoring.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 import pandas as pd
 
-from epgnn.data import features as F
-from epgnn.data import tables
+from epgnn.data import features, tables
 from epgnn.data.splits import splits
 
-H = 25                       # slots per delivery day (DST days have 23 or 25 hours)
-CUTOFF_UTC = 10              # D-1 10:00 UTC = noon CEST / 11:00 CET, the day-ahead gate closure
-HOUR_NS = 3_600_000_000_000  # one hour in the units of Samples.hours
+NUM_HOURS = 25                   # hour slots per delivery day (days with a clock change have 23 or 25 hours)
+CUTOFF_UTC = 10                  # forecasts are made at 10:00 UTC on D-1, before the day-ahead auction closes at noon
+ONE_HOUR_NS = 3_600_000_000_000  # one hour in nanoseconds, the unit of Samples.hours
 
 
 @dataclass
 class Samples:
-    zone: np.ndarray            # (n,) zone code
-    day: np.ndarray             # (n,) delivery day, YYYY-MM-DD
-    y: np.ndarray               # (n, H) price EUR/MWh, NaN where masked
-    mask: np.ndarray            # (n, H) True where the hour exists and has a valid price
-    hours: np.ndarray           # (n, H) ts_utc as int64 ns, -1 where the slot does not exist
+    """The samples of one split, ordered by zone: every day of the first zone, then every day of the next zone.
+    Row i of every field belongs to the same sample."""
+    zone: np.ndarray            # (samples,)      zone code, e.g. "FR"
+    day: np.ndarray             # (samples,)      delivery day, "YYYY-MM-DD"
+    y: np.ndarray               # (samples, 25)   price in EUR/MWh; NaN where there is none
+    mask: np.ndarray            # (samples, 25)   True where the hour exists and has a price
+    hours: np.ndarray           # (samples, 25)   UTC time of each hour in nanoseconds; -1 where the hour does not exist
 
     def __len__(self) -> int:
+        """Number of samples."""
         return len(self.zone)
 
 
+FIELDS = tuple(field.name for field in fields(Samples))     # what epgnn.prepare saves of the samples
+
+
+def from_arrays(arrays: dict) -> Samples:
+    """The Samples of one prepared split (epgnn.prepare keeps their fields in prepared/<name>/<split>.npz)."""
+    return Samples(**{name: arrays[name] for name in FIELDS})
+
+
 def days_of(split: str) -> list[str]:
-    """Delivery days of a split that exist in the node table."""
-    a, b = splits()[split]
-    d = tables.nodes().delivery_date.unique()
-    return sorted(x for x in d if a <= x <= b)
+    """The delivery days of a split that are in the zone table."""
+    first_day, last_day = splits()[split]
+    all_days = tables.nodes().delivery_date.unique()
+    return sorted(day for day in all_days if first_day <= day <= last_day)
 
 
-def _slot(nodes: pd.DataFrame) -> pd.Series:
-    """Position of each hour within its (zone, delivery day): 0..24."""
-    return nodes.groupby(["zone", "delivery_date"]).cumcount()
+def _hour_slot(rows: pd.DataFrame) -> pd.Series:
+    """The position of each hour within its (zone, delivery day): 0 to 24."""
+    return rows.groupby(["zone", "delivery_date"]).cumcount()
 
 
 def build(split: str, zones: list[str] | None = None) -> Samples:
-    """Targets and masks for every (zone, day) of the split."""
-    n = tables.nodes()
+    """The samples of every (zone, day) of a split: prices, mask and UTC times of the 25 hour slots."""
+    table = tables.nodes()
     days = days_of(split)
     zones = zones or tables.zones()
-    sub = n[n.delivery_date.isin(days) & n.zone.isin(zones)].copy()
-    sub["slot"] = _slot(sub)
-    idx = pd.MultiIndex.from_product([zones, days], names=["zone", "delivery_date"])
-    y = sub.pivot_table(index=["zone", "delivery_date"], columns="slot", values="price", aggfunc="first").reindex(idx)
-    y = y.reindex(columns=range(H)).to_numpy(dtype="float32")
-    ok = sub.pivot_table(index=["zone", "delivery_date"], columns="slot", values="has_price", aggfunc="first").reindex(idx)
-    mask = ok.reindex(columns=range(H)).eq(True).to_numpy(dtype=bool)
-    ts = sub.assign(t=sub.ts_utc.astype("int64")).pivot_table(index=["zone", "delivery_date"], columns="slot", values="t", aggfunc="first").reindex(idx)
-    hours = ts.reindex(columns=range(H)).fillna(-1).to_numpy(dtype="int64")
-    return Samples(zone=idx.get_level_values(0).to_numpy(), day=idx.get_level_values(1).to_numpy(),
-                   y=y, mask=mask, hours=hours)
+
+    rows = table[table.delivery_date.isin(days) & table.zone.isin(zones)].copy()
+    rows["slot"] = _hour_slot(rows)
+
+    # one row per (zone, day), one column per hour slot
+    index = pd.MultiIndex.from_product([zones, days], names=["zone", "delivery_date"])
+
+    def by_slot(column: str) -> pd.DataFrame:
+        wide = rows.pivot_table(index=["zone", "delivery_date"], columns="slot", values=column, aggfunc="first")
+        return wide.reindex(index).reindex(columns=range(NUM_HOURS))
+
+    price = by_slot("price").to_numpy(dtype="float32")
+    has_price = by_slot("has_price").eq(True).to_numpy(dtype=bool)
+    rows["time_ns"] = rows.ts_utc.astype("int64")
+    hours = by_slot("time_ns").fillna(-1).to_numpy(dtype="int64")
+
+    return Samples(zone=index.get_level_values(0).to_numpy(), day=index.get_level_values(1).to_numpy(),
+                   y=price, mask=has_price, hours=hours)
 
 
-def day_inputs(s: Samples, cols: list[str]) -> np.ndarray:
-    """Per-hour day-D inputs, (n, H, len(cols)); NaN where the slot does not exist.
+def day_inputs(split_samples: Samples, columns: list[str]) -> np.ndarray:
+    """The day-D inputs of every sample and hour: (samples, 25, number of columns). NaN where the hour does not exist.
 
-    A column the node table does not have comes from the engineered table (tables.engineered), and
-    "has:<col>" is 1.0 where <col> has a value at that hour, 0.0 where it has none.
+    A column that is not one of the base columns of the zone table comes from its engineered columns
+    (tables.engineered). A column named "has:<column>" is 1 where <column> has a value in that hour and 0 where not.
 
-    On the 25-hour day of the autumn clock change the last slot is 24 elapsed hours after the first, so a
-    24-hour lag in that slot is a value of day D itself; for price_lag24 it is the day's own first price,
-    a target. Every column in features.LAG24_COLUMNS takes the value of the slot before it there (the last
-    hour of D-1). The statistics of yesterday's prices (features.PRICE_D1) are built from the day's
-    price_lag24 values and so include that price on every slot of such a day: they are rebuilt from the 24
-    slots that do read D-1.
+    The 25-hour day (when the clocks go back) needs care. Its last hour is 24 hours after its first hour, so a
+    "24 hours earlier" value in the last hour would be a value of day D itself; for price_lag24 it would be the
+    day's own first price, which is a target. So every column in features.LAG24_COLUMNS takes the value of the hour
+    before instead (the last hour of D-1). Yesterday's price statistics (features.PRICE_D1) are computed from the
+    price_lag24 values of the day, so on those days they are recomputed from the 24 hours that really are D-1.
     """
-    n = tables.nodes()
-    source = [c[len(F.HAS):] if c.startswith(F.HAS) else c for c in cols]
-    extra = tuple(dict.fromkeys(c for c in source if c not in n.columns))
-    frame = n[["zone", "ts_utc"] + list(dict.fromkeys(c for c in source if c in n.columns))]
-    if extra:
-        frame = pd.concat([frame, tables.engineered(extra)], axis=1)
+    table = tables.nodes()
+
+    # the table column behind each requested column ("has:x" reads column x)
+    source = [column[len(features.HAS):] if column.startswith(features.HAS) else column for column in columns]
+    base_columns = list(dict.fromkeys(column for column in source if column in table.columns))
+    engineered_columns = tuple(dict.fromkeys(column for column in source if column not in table.columns))
+
+    frame = table[["zone", "ts_utc"] + base_columns]
+    if engineered_columns:
+        frame = pd.concat([frame, tables.engineered(engineered_columns)], axis=1)
     frame = frame.set_index(["zone", "ts_utc"])
-    out = np.full((len(s), H, len(cols)), np.nan, dtype="float32")
-    zone_rep = np.repeat(s.zone, H)
-    ts = pd.to_datetime(s.hours.ravel(), utc=True)
-    valid = s.hours.ravel() >= 0
-    keys = pd.MultiIndex.from_arrays([zone_rep[valid], ts[valid]])
-    vals = F.as_float(frame.reindex(keys), source)
-    for j, c in enumerate(cols):
-        if c.startswith(F.HAS):
-            vals[:, j] = np.isfinite(vals[:, j])
-    flat = out.reshape(-1, len(cols))
-    flat[valid] = vals
-    rows, slots = np.nonzero((s.hours >= 0) & (s.hours - 24 * HOUR_NS >= s.hours[:, :1]))   # 25th slot of a 25-hour day
-    for j, c in enumerate(source):
-        if c in F.LAG24_COLUMNS:
-            out[rows, slots, j] = out[rows, slots - 1, j]
-    d1 = [c for c in cols if c in F.PRICE_D1]
-    if d1 and len(rows):
-        lag = out[..., cols.index("price_lag24")] if "price_lag24" in cols else day_inputs(s, ["price_lag24"])[..., 0]
-        long = np.unique(rows)
-        p = pd.DataFrame(lag[long, :24])                      # slots 0..23 of a 25-hour day read the 24 hours of D-1
-        stats = {"price_d1_mean": p.mean(axis=1), "price_d1_min": p.min(axis=1), "price_d1_max": p.max(axis=1),
-                 "price_d1_std": p.std(axis=1)}
-        for c in d1:
-            out[long, :, cols.index(c)] = stats[c].to_numpy(dtype="float32")[:, None]
+
+    # look up every (sample, hour) cell by zone and UTC time
+    cell_zone = np.repeat(split_samples.zone, NUM_HOURS)
+    cell_time = pd.to_datetime(split_samples.hours.ravel(), utc=True)
+    cell_exists = split_samples.hours.ravel() >= 0
+    keys = pd.MultiIndex.from_arrays([cell_zone[cell_exists], cell_time[cell_exists]])
+    values = features.as_float(frame.reindex(keys), source)
+    for position, column in enumerate(columns):
+        if column.startswith(features.HAS):
+            values[:, position] = np.isfinite(values[:, position])
+
+    out = np.full((len(split_samples), NUM_HOURS, len(columns)), np.nan, dtype="float32")
+    out.reshape(-1, len(columns))[cell_exists] = values
+
+    # the 25-hour day: the hour slots that are 24 hours or more after the day's first hour
+    first_hour = split_samples.hours[:, :1]
+    late = (split_samples.hours >= 0) & (split_samples.hours - 24 * ONE_HOUR_NS >= first_hour)
+    late_rows, late_slots = np.nonzero(late)
+
+    # their 24-hour lags take the value of the hour before (the last hour of D-1)
+    for position, column in enumerate(source):
+        if column in features.LAG24_COLUMNS:
+            out[late_rows, late_slots, position] = out[late_rows, late_slots - 1, position]
+
+    # yesterday's price statistics, recomputed from the 24 hours of D-1
+    statistics_columns = [column for column in columns if column in features.PRICE_D1]
+    if statistics_columns and len(late_rows):
+        if "price_lag24" in columns:
+            lag24 = out[..., columns.index("price_lag24")]
+        else:
+            lag24 = day_inputs(split_samples, ["price_lag24"])[..., 0]
+        long_days = np.unique(late_rows)
+        yesterday = pd.DataFrame(lag24[long_days, :24])          # slots 0 to 23 of a 25-hour day hold the 24 hours of D-1
+        statistics = {"price_d1_mean": yesterday.mean(axis=1), "price_d1_min": yesterday.min(axis=1),
+                      "price_d1_max": yesterday.max(axis=1), "price_d1_std": yesterday.std(axis=1)}
+        for column in statistics_columns:
+            out[long_days, :, columns.index(column)] = statistics[column].to_numpy(dtype="float32")[:, None]
+
     return out
 
 
-def history(s: Samples, cols: list[str], window: int = 168) -> np.ndarray:
-    """The `window` hours ending at the cutoff (D-1 CUTOFF_UTC inclusive), (n, window, len(cols))."""
-    n = tables.nodes()
-    out = np.full((len(s), window, len(cols)), np.nan, dtype="float32")
-    cutoff = (pd.DatetimeIndex(pd.to_datetime(s.day, utc=True)) - pd.Timedelta(days=1) + pd.Timedelta(hours=CUTOFF_UTC)).asi8
-    for z in np.unique(s.zone):
-        g = n[n.zone == z]
-        t = g.ts_utc.astype("int64").to_numpy()
-        arr = F.as_float(g, cols)
-        rows = np.flatnonzero(s.zone == z)
-        end = np.searchsorted(t, cutoff[rows], side="right")          # position after the cutoff hour
-        idx = end[:, None] + np.arange(-window, 0)[None, :]
-        ok = idx >= 0
-        safe = np.where(ok, idx, 0)
-        win = arr[safe]
-        win[~ok] = np.nan
-        out[rows] = win
+def history(split_samples: Samples, columns: list[str], window: int = 168) -> np.ndarray:
+    """The last `window` hours up to and including the cutoff hour (D-1 at CUTOFF_UTC), for every sample:
+    (samples, window, number of columns). NaN before the table starts."""
+    table = tables.nodes()
+    out = np.full((len(split_samples), window, len(columns)), np.nan, dtype="float32")
+
+    # the cutoff of every sample: D-1 at 10:00 UTC, in nanoseconds
+    delivery_day = pd.DatetimeIndex(pd.to_datetime(split_samples.day, utc=True))
+    cutoff = (delivery_day - pd.Timedelta(days=1) + pd.Timedelta(hours=CUTOFF_UTC)).asi8
+
+    for zone in np.unique(split_samples.zone):
+        zone_rows = table[table.zone == zone]
+        times = zone_rows.ts_utc.astype("int64").to_numpy()
+        values = features.as_float(zone_rows, columns)
+        sample_rows = np.flatnonzero(split_samples.zone == zone)
+
+        # the table row just after each sample's cutoff hour, and the `window` rows before it
+        end = np.searchsorted(times, cutoff[sample_rows], side="right")
+        row_index = end[:, None] + np.arange(-window, 0)[None, :]
+        inside_table = row_index >= 0
+
+        windows = values[np.where(inside_table, row_index, 0)]
+        windows[~inside_table] = np.nan
+        out[sample_rows] = windows
+
     return out

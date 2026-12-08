@@ -26,7 +26,7 @@ HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "t
 # Never an input for day D: outcomes of day D itself.
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
-# ---- derived columns of the zone table (Sophie-An's epgnn.pipeline on branch skl, and later versions) ----
+# ---- derived columns of the zone table (built by Sophie-An's feature pipeline, extended in later versions) ----
 # samples.day_inputs fetches a column from there (tables.engineered) when a feature set names one that is not a
 # base column.
 HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
@@ -49,14 +49,14 @@ ENGINEERED = PRICE_CONTEXT + LOAD_SHAPE + ["heat_stress", "is_weekend"]
 # the runs that did are on branch experiments_constraints.
 JAO_EXPOSURE = ["jao_n_exposed", "jao_min_ram_exposed", "jao_tightness",
                 "jao_amr_share_exposed", "jao_min_ram_grid_exposed", "jao_tightness_grid"]
-JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
+JAO_EXPOSURE_LAG24 = [f"{column}_lag24" for column in JAO_EXPOSURE]
 # Day-ahead wind and solar forecasts as shares of the load forecast: columns of zone_features_hourly from v1.1, computed
 # from the raw table entsoe_wind_solar_forecast (the code is on branch experiments_windsolar). The _lag24 columns, the
 # forecast for the same hour of D-1 (due on the evening of D-2), are inputs of the best model. The plain columns, the
 # forecast for the delivery hour itself, are due by 18:00 Brussels time on D-1, after the cutoff; no model here reads them.
 WINDSOLAR = ["ws_solar_share", "ws_wind_share", "ws_residual_rel", "ws_res_share_wk_change", "ws_nb_res_share",
              "ws_europe_res_share"]
-WINDSOLAR_LAG24 = [f"{c}_lag24" for c in WINDSOLAR]
+WINDSOLAR_LAG24 = [f"{column}_lag24" for column in WINDSOLAR]
 WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]    # which of the two types has a value
 # The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
 # inputs: columns of zone_features_hourly (all 45 zones from May 2021 in v1.4; ten zones in v1.3), computed from that raw
@@ -91,23 +91,26 @@ FEATURE_SETS: dict[str, list[str]] = {
 
 
 def day_d_columns(feature_set: str) -> list[str]:
-    """Columns allowed as day-D inputs for the named set (raises on an unknown name)."""
-    cols = FEATURE_SETS[feature_set]
-    bad = [c for c in cols if c in OUTCOMES]
-    assert not bad, f"feature set {feature_set!r} contains day-D outcomes {bad}"
-    return cols
+    """The day-D input columns of a named feature set. Fails if the set holds an outcome of day D."""
+    columns = FEATURE_SETS[feature_set]
+    outcomes = [column for column in columns if column in OUTCOMES]
+    assert not outcomes, f"feature set {feature_set!r} contains outcomes of day D: {outcomes}"
+    return columns
 
 
-def neighbour_means(nodes: pd.DataFrame, pairs: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-    """Mean of `cols` over each zone's interconnected neighbours, per hour (checkpoint 2 features).
-    Returns a frame keyed like `nodes` on (zone, ts_utc) with columns `nb_<col>`."""
-    nb = pairs.rename(columns={"to_zone": "zone", "from_zone": "nb"})
-    src = nodes[["zone", "ts_utc"] + cols].rename(columns={"zone": "nb"})
-    j = nb.merge(src, on="nb")                       # one row per (zone, neighbour, hour)
-    out = j.groupby(["zone", "ts_utc"])[cols].mean(numeric_only=True)
-    return out.rename(columns=lambda c: f"nb_{c}").reset_index()
+def neighbour_means(nodes: pd.DataFrame, links: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    """The average of `columns` over each zone's linked neighbours, for every hour (the extra inputs of
+    baseline_xgb_neighbours). Returns one row per (zone, ts_utc) with columns nb_<column>."""
+    # one row per (zone, neighbour): the neighbour sends its values to the zone
+    neighbours = links.rename(columns={"to_zone": "zone", "from_zone": "neighbour"})
+    values = nodes[["zone", "ts_utc"] + columns].rename(columns={"zone": "neighbour"})
+
+    # one row per (zone, neighbour, hour), then the average over the neighbours
+    joined = neighbours.merge(values, on="neighbour")
+    averages = joined.groupby(["zone", "ts_utc"])[columns].mean(numeric_only=True)
+    return averages.rename(columns=lambda column: f"nb_{column}").reset_index()
 
 
-def as_float(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
-    """Columns to a float32 matrix; booleans and nullable ints become 0/1 with NaN preserved."""
-    return df[cols].astype("float32").to_numpy()
+def as_float(frame: pd.DataFrame, columns: list[str]) -> np.ndarray:
+    """The columns as a float32 matrix; True/False become 1/0, and missing values stay NaN."""
+    return frame[columns].astype("float32").to_numpy()

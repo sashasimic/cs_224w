@@ -10,7 +10,6 @@ hidden: 64
 mlp_hidden: 128
 heads: 4
 layers: 2
-hour_mixer: bigru
 dropout: 0.1
 fit_splits: [pretrain, train]
 eval_splits: [val, test]

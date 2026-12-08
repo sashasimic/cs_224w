@@ -1,13 +1,14 @@
-"""Model families. Each module exposes
+"""The models. Each module has the same two parts, one for each step after loading the data:
 
-    run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, np.ndarray]
+  step 2 (epgnn.prepare)  PREPARE_FAMILY, PREPARE_KEYS and prepare(cfg, samples): the arrays the model reads
+                          for one split; the torch models also have prepare_scaling(fit_parts)
+  step 3 (epgnn.run)      run(cfg, data) -> ({split: prices in EUR/MWh, shaped like Samples.y (n, H)}, info)
 
-returning, for every eval split, predicted prices in EUR/MWh shaped like Samples.y (n, H).
-The runner (epgnn.run) builds the Samples, scores against weekly persistence and writes results/.
-
-persistence  checkpoint 1a       price one week earlier
-xgb          checkpoints 1b, 2  gradient boosting per zone, feature set from the config
-gru_mlp      checkpoint 2.5     GRU + MLP per zone, no graph
-gat          checkpoint 3       ZoneGAT: GRU + GATv2 on the zone graph (the best model is one of its configurations)
+persistence  baseline_persistence                         the price one week earlier
+xgb          baseline_xgb_zone, baseline_xgb_neighbours  gradient-boosted trees per zone, without and with the
+                                                          neighbours' inputs
+gru_mlp      baseline_gru_mlp                             GRU + MLP per zone, no graph
+gat          ZoneGAT (zonegat_*) and the GAT baselines    GRU + GATv2 on the zone graph; the best model is one of its
+             (baseline_gat, _links_off, _links_shuffled)  configurations
 encoders     the GRU history encoder of gru_mlp and gat
 """

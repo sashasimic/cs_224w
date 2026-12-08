@@ -1,25 +1,27 @@
-"""Monthly fine-tuning over the evaluation period ("rolling"): the model is kept and updated, never rebuilt.
+"""Monthly fine-tuning over the evaluation period ("rolling"). The model is kept and trained a little more every
+month; it is never rebuilt from scratch.
 
-Sophie-An's method (`rolling` in epgnn/models/gat_scope.py on her branch skl), for the models here. After the
-normal fit, the evaluation days (all eval splits together, in date order) are taken one calendar month at a
-time: the month is forecast with the current weights, and before the next month the same weights are trained
-a little further on the `window_days` days that end the day before that month. Every price in that window is
-published before the month's first cutoff, so nothing from the month itself is used. There is no early
-stopping inside the roll (no held-out data that is not in the future): a fixed number of epochs at a low
-learning rate instead. The inputs keep the scaling of the initial fit.
+This is Sophie-An's method, applied to our models:
+  1. After the normal fit, we go through the evaluation days (validation and test together, in date order) one
+     calendar month at a time.
+  2. Each month is forecast with the weights the model has at that point.
+  3. Before the next month, the same weights train a little more on the `window_days` days that end the day before
+     that month. All of those prices are published before the month's first forecast, so nothing from the month
+     itself is used.
+There is no early stopping here, because there are no held-out days that are not in the future. We train for a
+fixed number of epochs at a low learning rate instead. The inputs keep the scaling of the first fit, and the same
+Adam optimiser is carried from month to month. The first evaluation month comes right after the training days,
+so it is forecast by the first fit, without an update.
 
-Config, read by the model module (epgnn.models.gat):
+Config (read by epgnn/models/gat.py):
   rolling: true            the defaults below, or a dict with any of
-    window_days  730       days before a month that its update trains on
-    epochs       2         passes over that window per update
-    lr           0.0001    learning rate of the updates (the initial fit uses cfg lr)
-    start        continue  keep updating the same weights and optimiser | base: restart every month from the
-                           weights of the initial fit
-The first evaluation month follows the fit days directly, so it is forecast by the initial fit without an
-update. The alternative, a new model built from scratch for every block (Tschora et al.'s protocol), is on branch
-experiments_tschora.
+    window_days  730       how many days before a month its update trains on
+    epochs       2         passes over those days per update (the best model uses 8)
+    lr           0.0001    learning rate of the updates (the first fit uses the config's lr)
+
+The other way to do it, a new model trained from scratch for every block of days (Tschora et al.'s protocol), is on
+branch experiments_tschora.
 """
-import copy
 import time
 from datetime import date, timedelta
 
@@ -27,102 +29,127 @@ import numpy as np
 import torch
 from torch import nn
 
-from epgnn.training import loop as T
+from epgnn.training import loop
 
-DEFAULTS = {"window_days": 730, "epochs": 2, "lr": 1e-4, "start": "continue"}
+DEFAULTS = {"window_days": 730, "epochs": 2, "lr": 1e-4}
 
 
 def config(cfg: dict) -> dict | None:
-    """The rolling settings of a run config, with defaults filled in; None when rolling is off."""
+    """The fine-tuning settings of a run config, with the defaults filled in; None when fine-tuning is off."""
     spec = cfg.get("rolling", False)
     if not spec:
         return None
-    r = dict(DEFAULTS, weight_decay=cfg.get("weight_decay", 0.0))
+
+    settings = dict(DEFAULTS, weight_decay=cfg.get("weight_decay", 0.0))
     if isinstance(spec, dict):
-        unknown = set(spec) - set(r)
+        unknown = set(spec) - set(settings)
         if unknown:
             raise ValueError(f"unknown rolling keys {sorted(unknown)}")
-        r.update(spec)
-    if r["start"] not in ("continue", "base") or r["window_days"] < 1 or r["epochs"] < 0:
-        raise ValueError(f"rolling: need start continue or base, window_days >= 1 and epochs >= 0, got {r}")
-    return r
+        settings.update(spec)
+
+    if settings["window_days"] < 1 or settings["epochs"] < 0:
+        raise ValueError(f"rolling: need window_days >= 1 and epochs >= 0, got {settings}")
+    return settings
 
 
-def schedule(days: list[str], eval_idx: np.ndarray, last_fit: int, window_days: int) -> list[tuple[str, np.ndarray, np.ndarray | None]]:
-    """[(month, positions to forecast, positions to train on first or None)] over the eval days, month by month.
-    `days` are all delivery days in date order (YYYY-MM-DD) and positions index into them; `last_fit` is the
-    position of the last day the model has trained on. An update happens before a month only when days have
-    passed since the model last trained, on the days of the `window_days` calendar days that end the day
-    before the month starts."""
-    ev = np.unique(eval_idx)
-    months = np.array([days[i][:7] for i in ev])
-    out, seen = [], last_fit
-    for m in dict.fromkeys(months):
-        pred = ev[months == m]
-        first = int(pred[0])
-        ft = None
-        if first - 1 > seen:
-            start = (date.fromisoformat(days[first]) - timedelta(days=window_days)).isoformat()
-            ft = np.array([i for i in range(first) if days[i] >= start], dtype="int64")
-            seen = first - 1
-        out.append((m, pred, ft))
-    return out
+def schedule(days: list[str], eval_positions: np.ndarray, last_fit_day: int,
+             window_days: int) -> list[tuple[str, np.ndarray, np.ndarray | None]]:
+    """The plan of the fine-tuning, month by month: [(month, days to forecast, days to train on first, or None)].
+
+    `days` are all delivery days in date order ("YYYY-MM-DD"); the other arguments are positions in that list.
+    `last_fit_day` is the last day the model has trained on. A month gets an update only when new days have passed
+    since the model last trained; the update uses the days of the `window_days` calendar days before the month."""
+    eval_days = np.unique(eval_positions)
+    month_of = np.array([days[i][:7] for i in eval_days])
+
+    plan = []
+    trained_until = last_fit_day
+    for month in dict.fromkeys(month_of):
+        forecast_days = eval_days[month_of == month]
+        first_day = int(forecast_days[0])
+
+        train_days = None
+        if first_day - 1 > trained_until:
+            window_start = (date.fromisoformat(days[first_day]) - timedelta(days=window_days)).isoformat()
+            train_days = np.array([i for i in range(first_day) if days[i] >= window_start], dtype="int64")
+            trained_until = first_day - 1
+
+        plan.append((month, forecast_days, train_days))
+    return plan
 
 
 class Gather:
-    """Day batches of a subset of days, taken from day-major tensors without copying the subset first.
-    Same interface and shuffling as epgnn.training.loop.DayBatches."""
+    """Batches of a chosen set of days, taken from tensors ordered by day without copying them first.
+    Works like epgnn.training.loop.DayBatches."""
 
-    def __init__(self, tensors: dict[str, torch.Tensor], idx: np.ndarray, batch_days: int, shuffle: bool, seed: int = 0) -> None:
-        self.t, self.idx, self.b, self.shuffle = tensors, np.asarray(idx), batch_days, shuffle
+    def __init__(self, tensors: dict[str, torch.Tensor], day_positions: np.ndarray, batch_days: int, shuffle: bool,
+                 seed: int = 0) -> None:
+        self.tensors = tensors
+        self.day_positions = np.asarray(day_positions)
+        self.batch_days = batch_days
+        self.shuffle = shuffle
         self.rng = np.random.default_rng(seed)
 
     def __iter__(self):
-        order = self.rng.permutation(len(self.idx)) if self.shuffle else np.arange(len(self.idx))
-        for i in range(0, len(order), self.b):
-            sel = torch.as_tensor(self.idx[order[i:i + self.b]])
-            yield {k: v[sel] for k, v in self.t.items()}
+        """Yields one batch at a time: {name: tensor (batch_days, zones, ...)} for the chosen days."""
+        if self.shuffle:
+            order = self.rng.permutation(len(self.day_positions))
+        else:
+            order = np.arange(len(self.day_positions))
+
+        for start in range(0, len(order), self.batch_days):
+            days = torch.as_tensor(self.day_positions[order[start:start + self.batch_days]])
+            yield {name: values[days] for name, values in self.tensors.items()}
 
     def __len__(self) -> int:
-        return (len(self.idx) + self.b - 1) // self.b
+        """Number of batches."""
+        return (len(self.day_positions) + self.batch_days - 1) // self.batch_days
 
 
-def roll(model: nn.Module, tensors: dict[str, torch.Tensor], days: list[str], eval_idx: np.ndarray, last_fit: int,
-         r: dict, cfg: dict, extra: dict, batch_days: int) -> tuple[np.ndarray, list[dict]]:
-    """Forecast the eval days month by month, updating the model before every month but the first.
-    `tensors` are the scaled day-major tensors of all `days` (fit and eval splits together, in date order).
-    Returns the model outputs as (len(days), Z, H), NaN on the days that are not forecast, and a log with one
-    entry per month. The model is left with its last weights."""
-    dev = T.device(cfg.get("device"))
-    sched = schedule(days, eval_idx, last_fit, r["window_days"])
-    base_state = copy.deepcopy(model.state_dict())
-    ex = {k: (v.to(dev) if isinstance(v, torch.Tensor) else v) for k, v in extra.items()}
+def roll(model: nn.Module, tensors: dict[str, torch.Tensor], days: list[str], eval_positions: np.ndarray,
+         last_fit_day: int, settings: dict, cfg: dict, extra: dict, batch_days: int) -> tuple[np.ndarray, list[dict]]:
+    """Forecast the evaluation days month by month, training the model before every month but the first.
+
+    tensors: the scaled tensors of all `days` (fit and eval splits together, in date order).
+    Returns the model output (days, zones, 25), NaN on the days that are not forecast, and a log with one entry per
+    month. The model keeps its last weights."""
+    dev = loop.device(cfg.get("device"))
+    plan = schedule(days, eval_positions, last_fit_day, settings["window_days"])
+    extra_on_device = {name: (value.to(dev) if isinstance(value, torch.Tensor) else value) for name, value in extra.items()}
     model.to(dev)
-    opt = None
-    pred: np.ndarray | None = None
+
+    optimizer = None
+    output: np.ndarray | None = None
     log = []
-    print(f"  rolling: {len(sched)} months, window {r['window_days']} days, {r['epochs']} epochs at lr {r['lr']}, "
-          f"start={r['start']}", flush=True)
-    for k, (m, pdays, ft) in enumerate(sched):
-        t0, losses = time.time(), []
-        if ft is not None:
-            assert ft.max() < pdays.min(), "an update must end before the month it precedes"
-            if r["start"] == "base":
-                model.load_state_dict(base_state)
-            if opt is None or r["start"] == "base":
-                opt = torch.optim.Adam(model.parameters(), lr=r["lr"], weight_decay=r["weight_decay"])
-            b = Gather(tensors, ft, batch_days, shuffle=True, seed=cfg.get("seed", 0) * 1000 + k)
-            for _ in range(r["epochs"]):
-                losses.append(T.run_epoch(model, b, dev, ex, cfg, opt))
-        p = T.predict(model, Gather(tensors, pdays, batch_days, shuffle=False), extra, cfg.get("device"))
-        if pred is None:
-            pred = np.full((len(days), *p.shape[1:]), np.nan, dtype="float32")
-        pred[pdays] = p
-        log.append({"month": m, "predict_days": int(len(pdays)),
-                    "finetune": None if ft is None else [days[int(ft[0])], days[int(ft[-1])]],
-                    "finetune_days": 0 if ft is None else int(len(ft)),
-                    "train_loss": losses, "seconds": round(time.time() - t0, 1)})
-        print(f"  rolling {m}  finetune {log[-1]['finetune']}  loss {[round(x, 4) for x in losses]}  "
-              f"({time.time() - t0:.0f}s)", flush=True)
-    assert pred is not None, "no eval days"
-    return pred, log
+    print(f"  rolling: {len(plan)} months, window {settings['window_days']} days, {settings['epochs']} epochs "
+          f"at lr {settings['lr']}", flush=True)
+
+    for month_number, (month, forecast_days, train_days) in enumerate(plan):
+        start = time.time()
+        losses = []
+
+        # 1. train a little more on the days before this month (not for the first month)
+        if train_days is not None:
+            assert train_days.max() < forecast_days.min(), "an update must end before the month it precedes"
+            if optimizer is None:                       # one optimiser, kept from month to month
+                optimizer = torch.optim.Adam(model.parameters(), lr=settings["lr"], weight_decay=settings["weight_decay"])
+
+            batches = Gather(tensors, train_days, batch_days, shuffle=True, seed=cfg.get("seed", 0) * 1000 + month_number)
+            for _ in range(settings["epochs"]):
+                losses.append(loop.run_epoch(model, batches, dev, extra_on_device, cfg, optimizer))
+
+        # 2. forecast the month with the current weights
+        month_output = loop.predict(model, Gather(tensors, forecast_days, batch_days, shuffle=False), extra, cfg.get("device"))
+        if output is None:
+            output = np.full((len(days), *month_output.shape[1:]), np.nan, dtype="float32")
+        output[forecast_days] = month_output
+
+        log.append({"month": month, "predict_days": int(len(forecast_days)),
+                    "finetune": None if train_days is None else [days[int(train_days[0])], days[int(train_days[-1])]],
+                    "finetune_days": 0 if train_days is None else int(len(train_days)),
+                    "train_loss": losses, "seconds": round(time.time() - start, 1)})
+        print(f"  rolling {month}  finetune {log[-1]['finetune']}  loss {[round(x, 4) for x in losses]}  "
+              f"({time.time() - start:.0f}s)", flush=True)
+
+    assert output is not None, "no evaluation days"
+    return output, log

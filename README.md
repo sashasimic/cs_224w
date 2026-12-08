@@ -10,9 +10,11 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 
 **Best model: ZoneGAT** ([epgnn/models/gat.py](epgnn/models/gat.py), config [zonegat_seed0_fit.yaml](configs/experiments/zonegat_seed0_fit.yaml)).
 
-- **Encoder.** A GRU reads each zone's last 168 hours. A bidirectional GRU then runs across the 25 delivery-hour slots of day D (25 so that the day of the autumn clock change fits).
-- **Graph blocks.** Two GATv2 blocks, with 4 heads, pass messages over the interconnectors.
-- **Output.** An MLP head predicts the price as a change from the same hour last week.
+It is built in the three stages of the course's GNN design space (lecture 4, Colabs 2–4):
+
+- **1. Pre-processing: node features.** A GRU reads each zone's last 168 hours. Joined with that hour's inputs for day D, this gives every zone a node embedding for every delivery hour. A bidirectional GRU then runs across the 25 delivery-hour slots of day D (25 so that the day of the autumn clock change fits), so each hour also sees the rest of the day.
+- **2. Message passing.** Two GATv2 layers, with 4 heads, pass messages over the interconnectors, on one graph per delivery hour. A batch of days is one large graph made of all its hour snapshots, as in PyG's graph mini-batching.
+- **3. Post-processing.** An MLP predicts each node's price as a change from the same hour last week.
 - **Loss.** Masked L1 plus a term on the price differences between linked zones (the spreads).
 - **Inputs.** 50 per zone and hour: the zone's own history, engineered features, six summaries of the previous day's JAO flow-based constraints, ENTSO-E's wind and solar forecast made one day earlier, and the NOAA GFS weather forecast from the morning of D-1.
 - **Training.** Fit once on 2016-01-01 to 2024-03-31, keeping the weights of the best validation epoch. Then, over validation and test, the model is trained a little further before each calendar month (fine-tuned) on the 730 days before it: 8 passes at a learning rate of 1e-4. This is Sophie-An's method; Arsen's study suggested the 8 passes.
@@ -125,7 +127,7 @@ tar -xf datasets/model_runs_v1.5.tar           #   run in the repo root: restore
 | `zone_features_hourly` v1.4 | per (zone, hour), 45 zones, Jan 2016 – Sep 2026: price (the target), price lags, load forecast, weather and its lags, plus engineered columns: weather known at the cutoff, yesterday's price statistics, load-forecast shape, heat stress, Core zones' exposure to the flow-based constraints (`jao_*`), wind and solar forecasts (`ws_*`), outages (`outage_*`, unused on main), GFS morning weather (`gfs_*`) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
 | `zone_edges_hourly` v1.0 | per (from zone, to zone, hour): physical flow and its lags, JAO `maxbex` and scheduled flow; 180 directed interconnectors. The model takes its list of links from here | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 
-Both tables come from Sophie-An's feature pipeline (branch `skl`); the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
+Both tables come from Sophie-An's feature pipeline; the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
 
 ## Reproducing a run
 
@@ -176,14 +178,6 @@ Rules that keep every run comparable and free of leakage:
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs | No change helped. 1 or 8 heads: about +0.27. Per-zone output heads: +0.13 to +0.36 (they overfit). The structure variants were all within 0.07 of 14.64 fine-tuned; the market-wide node lowered the spread error by 0.11 | "Attention heads and per-zone output heads"; "Structure variants, seeds and fine-tuning passes" |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each | Mean over seeds: 14.73 with 2 passes and 14.60 with 4, against 14.57 with the 8 used on `main` | "Structure variants, seeds and fine-tuning passes" |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days | 9.82 against their 10.14–10.23 (9.97 with links off). On our test period, retraining every 30 days gives 17.41 against 17.80 fit once | "The Tschora et al. 2023 benchmark"; "Retraining on our own test period" |
-
-Teammates' branches:
-
-| Branch | Author | What it holds |
-|---|---|---|
-| `skl` | Sophie-An | The feature pipeline that builds `zone_features_hourly`, `zone_edges_hourly` and the constraint tables (`epgnn/pipeline`); a GAT with limited attention scope (hypothesis 1: the graph beats neighbours-as-features); a JAO-constraint version (hypothesis 2); the monthly fine-tuning that ZoneGAT uses; a LEAR baseline; shuffled-graph retraining with bootstrap intervals; figures |
-| `experiments/gat-adaptation-results` | Arsen | GAT adaptation studies, including how many passes per update (which led to the 8 passes on `main`); the GFS morning weather fetch; `docs/GAT_EXPERIMENTS.md` |
-| `experiments/combined-zone-graphs` | Arsen | A five-seed controlled comparison of XGBoost, MLP and GAT; an airport-temperature study; relational and adaptive zone graphs; a leakage audit; milestone reports; `docs/experiments.md` (branch `vibing` is an earlier state of it) |
 
 Older working branches (`c1_xgb_zone`, `c3_gat*`, `entsoe_wind_solar_forecast`) are already part of `main`'s history; the `experiments_*` branches replace them. The tag `pre-cleanup` marks the state before the cleanup, with all experiments still in one tree.
 
