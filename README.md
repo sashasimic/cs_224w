@@ -211,7 +211,7 @@ cs_224w/
     └── audit_price_fills.py     #   leak audit: where the gap-filled price lags come from
 ```
 
-### Generated folders
+### Data and output folders
 
 | Folder | Created by | Contents | In git |
 |---|---|---|---|
@@ -220,7 +220,7 @@ cs_224w/
 | `runs/<run>/` | `python -m epgnn.run` | `pred_val.npy`, `pred_test.npy`: the forecasts, shape (zones × days, 25), one row per zone and day in sorted zone order. Also `model.pt` for the neural networks (GRU + MLP, GAT, ZoneGAT): the weights of the best validation epoch | no |
 | | fine-tuned runs only | `model_rolled.pt` (the weights after the last monthly update) and `pred_<split>_static.npy` (the forecasts before any update) | no |
 | `results/` | `python -m epgnn.run` | `<run>.json`: metrics by split and slice, the full config, the dataset versions and the git commit | yes |
-| `staging/` | you, by hand | files waiting for `scripts/datasets.py push` (team only, see the end) | no |
+| `staging/` | a team member, by hand, before uploading a new dataset version | the data files and doc of that version, waiting for `scripts/datasets.py push` (see the team section at the end) | no |
 
 **Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of all 13 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see below).
 
