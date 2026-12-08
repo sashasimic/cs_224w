@@ -1,0 +1,146 @@
+<div class="heat-report">
+<header class="hero">
+  <div>
+    <p class="label">CS224W · Heat experiments · 8 December 2026</p>
+    <h1>Day-ahead prices and heatwaves</h1>
+    <p class="lead">Heatwave evenings were associated with higher prices and weaker wind. Two short heat features reduced underprediction. Extending the weather outlook to 10 days added little, and monthly updates performed best on test heatwave evenings.</p>
+  </div>
+  <dl class="metrics">
+    <div><dt class="hot">+26.14 <span class="unit">EUR/MWh</span></dt><dd>Observed association with evening prices, May–Sep 2022–26</dd></div>
+    <div><dt>24.25 <span class="unit">EUR/MWh</span></dt><dd>Test heatwave-evening MAE, monthly replay with native GRU</dd></div>
+    <div><dt>45 zones</dt><dd>180 directed interconnector links, 43 zones scored</dd></div>
+    <div><dt>10:00 UTC</dt><dd>Forecast information cutoff on D−1</dd></div>
+  </dl>
+</header>
+
+<div class="heat-jump" role="navigation" aria-label="Sections in Heat experiments">
+  <a href="#cutoff">Cutoff audit</a>
+  <a href="#heatwaves">Heatwave study</a>
+  <a href="#outlooks">Longer outlooks</a>
+  <a href="#recency">Recency replay</a>
+  <a href="#repo">Repository handoff</a>
+</div>
+
+<section id="cutoff">
+  <h2>The audited day-ahead model</h2>
+  <p>We started from Sasha’s 45-zone GAT and rebuilt the inputs around the 10:00 UTC cutoff. Each forecast uses lagged auction prices and the archived 00 UTC GFS forecast for the Brussels delivery day, with daylight-saving transitions handled on the delivery calendar.</p>
+  <div class="heat-flow" aria-label="Model flow">
+    <article class="item heat-inputs"><h3>Available inputs</h3><p>Price lags, calendar and day-ahead GFS temperature, wind and solar.</p><p class="hot">Short heat features in the ablation.</p></article>
+    <article class="item"><h3>Time encoders</h3><p>A 168-hour GRU and a bidirectional GRU across known delivery-hour inputs.</p></article>
+    <article class="item"><h3>Graph attention</h3><p>Two GATv2 layers, four heads, hidden width 64 and dropout 0.10.</p></article>
+    <article class="item"><h3>Price head</h3><p>Predicts a residual for each delivery hour and converts it to a price.</p></article>
+  </div>
+  <dl class="protocol" aria-label="Date splits and sample counts">
+    <div><dt class="label">Initial fitting</dt><dd>Jan 2016–Mar 2024<br>Train-only scaling</dd></div>
+    <div><dt class="label">Validation</dt><dd>Apr 2024–Mar 2025<br>376,680 priced zone-hours</dd></div>
+    <div><dt class="label">Test</dt><dd>Apr 2025–Sep 2026<br>565,320 priced zone-hours</dd></div>
+  </dl>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Cutoff audit scores">
+    <table>
+      <caption>All-hour price MAE in EUR/MWh on the original validation and test splits</caption>
+      <thead><tr><th scope="col">Replay</th><th scope="col" class="num">Validation</th><th scope="col" class="num">Test</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Sasha’s published replay</th><td class="num">15.08</td><td class="num">14.64</td></tr>
+        <tr><th scope="row">Audited, frozen checkpoint</th><td class="num">16.63</td><td class="num">17.19</td></tr>
+        <tr class="emphasis"><th scope="row">Audited, monthly updates</th><td class="num">16.38</td><td class="num">16.06</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The published replay used a checkpoint selected on the full validation year and included feeds with unverified historical vintages. The audit uses a fixed 50-epoch fit and excludes those ENTSO-E, ERA5 and JAO inputs. NOAA upload times serve as a weather-availability proxy. The audit assumes auction prices arrived on schedule and uses the archived price values. <a href="cutoff-audit.html">Cutoff audit and monthly breakdown</a></p>
+</section>
+
+<section id="heatwaves">
+  <h2>Heatwaves raise the stakes for evening forecasts</h2>
+  <p>We tagged a heatwave after at least three consecutive days above a zone’s seasonal 90th percentile of daily maximum temperature, using a fixed 2010–20 climatology. The observational study covers May–September 2022–26, with 3,682 heatwave zone-days out of 32,555 across 43 priced zones.</p>
+  <div class="pair">
+    <figure class="card">
+      <h3>Estimated price difference by delivery hour</h3>
+      <img src="data:image/png;base64,__HEATWAVE_PRICE_CHART__" alt="The heatwave price association rises in the evening and peaks around 19:00 Brussels time. The shaded band marks 95% intervals." width="900" height="340">
+      <figcaption>Heatwave evenings (17:00–21:00 Brussels) averaged an estimated <strong class="hot">+26.14 EUR/MWh</strong> [18.02, 34.25] after accounting for zone-by-year-month and weekday effects. These are observational estimates.</figcaption>
+    </figure>
+    <div class="card">
+      <h3>Low wind was more common on heatwave days</h3>
+      <div class="wind" aria-label="Share of zone-days in the seasonal bottom quartile of the wind capacity-factor proxy">
+        <div><div class="windline"><span>Heatwave days</span><strong>35.3%</strong></div><div class="wind-track" aria-hidden="true"><span style="width:35.3%"></span></div></div>
+        <div><div class="windline"><span>Other days</span><strong>24.0%</strong></div><div class="wind-track" aria-hidden="true"><span class="ordinary" style="width:24%"></span></div></div>
+      </div>
+      <p class="muted">Share of zone-days in the seasonal bottom quartile of the wind capacity-factor proxy. Adjusted temperature–wind correlation was <strong>−0.25</strong> and negative in all 43 priced zones.</p>
+    </div>
+  </div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Temperature ablation scores">
+    <table>
+      <caption>Price MAE in EUR/MWh. Heatwave evenings include 4,180 validation and 8,075 test zone-hours for each GAT arm.</caption>
+      <thead><tr><th scope="col">Temperature inputs</th><th scope="col" class="num">Validation<br>Heat evenings</th><th scope="col" class="num">Test<br>Heat evenings</th><th scope="col" class="num">Test<br>All hours</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Temperature masked</th><td class="num">40.93</td><td class="num">24.57</td><td class="num">16.07</td></tr>
+        <tr><th scope="row">Day-ahead temperature</th><td class="num">40.89</td><td class="num">24.79</td><td class="num">16.06</td></tr>
+        <tr class="emphasis"><th scope="row">Day-ahead temperature + short heat features</th><td class="num">40.26</td><td class="num">24.33</td><td class="num">15.98</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">All arms keep wind and solar. The two added features are forecast temperature excess for the delivery day and recent forecast heat over the prior two days. On test heatwave evenings, they cut MAE by 0.46 versus raw temperature (paired 95% interval for change −1.07 to +0.14) and moved mean signed error from −11.33 to −7.91 EUR/MWh. Same-hour-last-week persistence scored 38.09 MAE over the 8,045 test heatwave zone-hours it could score. This ablation used one seed.</p>
+</section>
+
+<section id="outlooks">
+  <h2>Longer weather outlooks added little</h2>
+  <p>We added one cumulative forecast heat feature over 3, 5, 7 or 10 delivery days, using the same GFS issue available before cutoff. Each arm kept the next-day price target and followed the same five additional fitting epochs and monthly replay as the control.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Weather outlook scores">
+    <table>
+      <caption>Test set. Weather MAE uses the last delivery day of each window, on 539 common issue days. Price MAE uses all 8,075 test heatwave-evening zone-hours.</caption>
+      <thead><tr><th scope="col">GFS outlook</th><th scope="col" class="num">Daily max temperature<br>MAE (°C)</th><th scope="col" class="num">Next-day heat evening<br>MAE (EUR/MWh)</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Matched control</th><td class="num">—</td><td class="num">24.329</td></tr>
+        <tr><th scope="row">3 days</th><td class="num">1.57</td><td class="num">24.316</td></tr>
+        <tr><th scope="row">5 days</th><td class="num">2.03</td><td class="num">24.327</td></tr>
+        <tr><th scope="row">7 days</th><td class="num">2.59</td><td class="num">24.317</td></tr>
+        <tr><th scope="row">10 days</th><td class="num">3.36</td><td class="num">24.319</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The outlook variants shifted test heatwave-evening MAE by at most 0.013 EUR/MWh. Every paired 95% interval for the price change included zero. All 913 validation and test forecast dates had a verified common outlook.</p>
+</section>
+
+<section id="recency">
+  <h2>Monthly updates held up better on heatwave evenings</h2>
+  <p>We replayed three schedules from the same initial heat-feature checkpoint. Each update used earlier auction labels. The comparison approximately matched gradient steps across the replay (2,668 monthly and 2,736 daily).</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Recency replay scores">
+    <table>
+      <caption>Price MAE and signed error in EUR/MWh. The all-hour cohort covers 376,680 validation and 565,320 test zone-hours. The heatwave-evening cohort covers 8,075 test zone-hours.</caption>
+      <thead><tr><th scope="col">Update schedule</th><th scope="col" class="num">Validation<br>All-hour MAE</th><th scope="col" class="num">Test<br>All-hour MAE</th><th scope="col" class="num">Test heat evenings<br>MAE</th><th scope="col" class="num">Test heat evenings<br>Signed error</th></tr></thead>
+      <tbody>
+        <tr class="emphasis"><th scope="row">Monthly · 730 days</th><td class="num">16.233</td><td class="num">15.904</td><td class="num">24.25</td><td class="num">−8.34</td></tr>
+        <tr><th scope="row">Daily · 730 days</th><td class="num">16.156</td><td class="num">15.923</td><td class="num">24.45</td><td class="num">−9.49</td></tr>
+        <tr><th scope="row">Daily · 60 days</th><td class="num">16.043</td><td class="num">15.899</td><td class="num">24.52</td><td class="num">−12.66</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Monthly updates reduced test heatwave-evening MAE by 0.20 versus daily updates using the same 730-day window (paired 95% interval for the reduction 0.03 to 0.34). All-hour test scores were within 0.03. The 60-day replay underpredicted heatwave evenings most. The schedule study used one seed.</p>
+  <aside class="quote"><strong>Reproduction detail.</strong> On the ROCm host, the MIOpen GRU changed predictions with batch size and position. The final schedules all use <code>native_rnn: true</code> and agree on the first forecast within 0.00002 EUR/MWh. The earlier audit, ablations and outlook tables use their original backend. Keep the comparison within each table and archive the preliminary recency runs separately.</aside>
+</section>
+
+<section id="repo">
+  <h2>Where to find the work</h2>
+  <p>The recent experiments are in the local <code>arsen/gat_cutoff_baseline/</code> checkout. It was extracted from Sasha’s <code>c3_gat_constraints_solarwind_outages_gfs</code> at <code>2e91d8e2d017</code>. The audit-through-recency additions are local. The existing reports and earlier experiments live on <code>experiments/gat-adaptation-results</code> (<code>fe763dc</code>). <a href="https://github.com/sashasimic/cs_224w/tree/2e91d8e2d0170d41507886a6c490c7e653c79e8e">Sasha’s source snapshot</a> · <a href="https://github.com/sashasimic/cs_224w/tree/experiments/gat-adaptation-results">Reports branch</a></p>
+
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Repository handoff file map">
+    <table class="repo-table">
+      <caption>Paths within the recent experiment checkout</caption>
+      <thead><tr><th scope="col">Study</th><th scope="col">Source entry points</th><th scope="col">Reference output</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Cutoff audit</th><td><code>scripts/datasets/{audit_gfs_cutoff,build_cutoff_baseline}.py</code><br><code>configs/experiments/c3_gat_cutoff_audit.yaml</code></td><td><code>results/c3_gat_cutoff_audit.json</code><br><code>runs/cutoff_audit/selected_gfs_cycles.csv</code></td></tr>
+        <tr><th scope="row">Heatwave study</th><td><code>epgnn/data/heatwaves.py</code><br><code>scripts/datasets/build_heatwave_features.py</code><br><code>scripts/analysis/heatwave_study.py</code></td><td><code>runs/heatwave_study/{observed_associations,forecast_scores}.json</code></td></tr>
+        <tr><th scope="row">Longer GFS outlooks</th><td><code>scripts/datasets/{audit_gfs_outlook,fetch_gfs_heat_outlook,build_gfs_outlook_features}.py</code><br><code>scripts/analysis/gfs_outlook_study.py</code></td><td><code>runs/gfs_outlook/{weather_coverage,forecast_scores}.json</code></td></tr>
+        <tr><th scope="row">Recency replay</th><td><code>epgnn/rolling.py</code> · <code>epgnn/models/gat.py</code><br><code>scripts/analysis/heatwave_recency.py</code></td><td><code>runs/heatwave_recency/forecast_scores.json</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <details>
+    <summary>Configuration and data inputs</summary>
+    <ul class="file-list">
+      <li>Experiment YAMLs under <code>configs/experiments/</code> use <code>c3_gat_heatwave_*</code> and <code>c3_gat_gfs_outlook_*</code>. The recency configs are <code>c3_gat_heatwave_monthly_730d_replay.yaml</code> and <code>c3_gat_heatwave_daily_{730d,60d}.yaml</code>. All three load the initial checkpoint for <code>c3_gat_gfs_outlook_control</code>.</li>
+      <li>The upstream data bundle uses <code>zone_nodes_hourly</code> v1.0, <code>zone_edges_hourly</code> v1.0 and <code>morning_weather_gfs</code> v1.1 from <code>gs://cs224w-epgnn-datasets</code>. The derived inputs and build details are recorded in <code>runs/{cutoff_audit,heatwave_study,gfs_outlook}/datasets.json</code>.</li>
+      <li>When consolidating, keep configs, source, frozen score summaries and the data manifests with the study. Record the checkpoint lineage and split for each score and store the large tables, predictions and weights alongside the run archive.</li>
+    </ul>
+  </details>
+</section>
+</div>

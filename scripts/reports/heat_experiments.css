@@ -1,0 +1,119 @@
+.heat-report {
+  --heat-card: #1c1d1f;
+  --heat-highlight: #ff9b59;
+}
+
+.heat-report .hero,
+.heat-report .pair,
+.heat-report .heat-flow,
+.heat-report .protocol,
+.heat-report .metrics {
+  display: grid;
+  gap: 1rem;
+}
+
+.heat-report .hero {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 1.5rem;
+}
+
+.heat-report .label {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.heat-report .lead { margin-bottom: 0; }
+.heat-report .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.heat-report .metrics > div,
+.heat-report .protocol > div { border-top: 1px solid var(--line); padding-top: .55rem; }
+.heat-report .metrics dt { font-size: clamp(1.24rem, 2vw, 1.7rem); line-height: 1.15; margin: 0; }
+.heat-report .unit { display: inline-block; font-size: .58em; white-space: nowrap; }
+.heat-report .hot { color: var(--heat-highlight); }
+.heat-report .metrics dd,
+.heat-report .protocol dd,
+.heat-report .note { font-size: .88rem; line-height: 1.5; }
+
+.heat-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem 1.2rem;
+  margin-top: 1.35rem;
+  font-size: .9rem;
+}
+
+.heat-report .heat-flow {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 1rem 0;
+}
+
+.heat-report .pair { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); margin-top: 1rem; }
+.heat-report .protocol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.heat-report .card,
+.heat-report .item,
+.heat-report .table-wrap,
+.heat-report details {
+  background: var(--heat-card);
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+}
+
+.heat-report .card,
+.heat-report .item,
+.heat-report details { padding: .85rem .95rem; margin: 0; }
+.heat-report .item { position: relative; }
+.heat-report .item.heat-inputs { border-color: #a26843; }
+.heat-report .item:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  left: calc(100% + 2px);
+  top: 45%;
+  color: var(--muted);
+}
+
+.heat-report .card h3,
+.heat-report .item h3 { font-size: 1.03rem; margin-bottom: .35rem; }
+.heat-report .card p,
+.heat-report .item p { font-size: .9rem; margin: .35rem 0 0; }
+.heat-report dt { margin-top: 0; }
+.heat-report .card img { display: block; width: 100%; height: auto; margin-bottom: .45rem; }
+.heat-report .wind > div { margin: .6rem 0; }
+.heat-report .windline { display: flex; justify-content: space-between; gap: .6rem; font-size: .9rem; }
+.heat-report .wind-track { height: .38rem; background: var(--line); border-radius: .35rem; margin-top: .25rem; }
+.heat-report .wind-track span { display: block; height: 100%; border-radius: inherit; background: var(--heat-highlight); }
+.heat-report .wind-track .ordinary { background: #a7dbe8; }
+
+.heat-report caption,
+.heat-report th,
+.heat-report td { padding: .55rem .75rem; }
+.heat-report caption { border-bottom: 1px solid var(--line); }
+.heat-report tbody tr:last-child > * { border-bottom: 0; }
+.heat-report td:not(.num) { white-space: normal; }
+.heat-report .repo-table th:first-child { min-width: 7.5rem; }
+.heat-report .repo-table td { text-align: left; min-width: 9.5rem; }
+.heat-report .emphasis { background: #2c2520; }
+.heat-report .quote { margin-top: 1rem; border-left: 2px solid var(--heat-highlight); padding-left: .85rem; }
+.heat-report .quote,
+.heat-report details { font-size: .9rem; }
+.heat-report details { margin-top: .85rem; padding-block: .3rem; }
+.heat-report code { overflow-wrap: anywhere; }
+
+@media (max-width: 1080px) {
+  .heat-report .hero { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 680px) {
+  .heat-report .pair { grid-template-columns: minmax(0, 1fr); }
+  .heat-report .heat-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heat-report .item:nth-child(2)::after { content: none; }
+}
+
+@media (max-width: 480px) {
+  .heat-report .protocol { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+  .heat-report caption,
+  .heat-report th,
+  .heat-report td { padding: .5rem .6rem; }
+}

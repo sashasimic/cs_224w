@@ -11,7 +11,11 @@ python scripts/reports/results_web.py
 python scripts/reports/serve_reports.py
 ```
 
-Open `http://127.0.0.1:8080`. The ten main pages in `runs/web-results/` include the experiment review, Europe graph, model browser and daily forecasts. Historical pages embed their data and work offline. `latest.html` fetches `latest-data.json` over HTTP and refreshes every minute. See [daily-service setup](../../docs/LIVE_FORECASTS.md) to populate it. Three detailed legacy reports are also rebuilt when their local run outputs exist.
+Open `http://127.0.0.1:8080`. The pages in `runs/web-results/` include the experiment review, Europe graph, model browser and daily forecasts. Historical pages embed their data and work offline. `latest.html` fetches `latest-data.json` over HTTP and refreshes every minute. See [daily-service setup](../../docs/LIVE_FORECASTS.md) to populate it. Three detailed legacy reports are also rebuilt when their local run outputs exist.
+
+[Cutoff audit](https://cs224w-project.ashebzukhov.com/cutoff-audit.html) compares the published GFS replay with the audited frozen and monthly checkpoints. Use the split and metric selectors to compare scores, then choose a delivery month to inspect its scoring hours and update dates. The builder reads the saved results and forecast-cycle counts from [cutoff_audit.json](../../results/cutoff_audit.json).
+
+[Heat experiments](https://cs224w-project.ashebzukhov.com/heat-experiments.html) covers the observed heatwave price and wind study, temperature ablations, longer GFS outlooks and recency runs. The page includes validation and test cohorts, checkpoint details and a map of the files behind each result.
 
 ## Browse models and architectures
 

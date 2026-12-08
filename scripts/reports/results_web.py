@@ -1,10 +1,7 @@
-"""Build the experiment review website from the tracked aggregate results snapshot.
-
-This command uses the Python standard library and runs without training data.
-The eight experiment pages work offline; the live forecast tab fetches its daily JSON snapshot.
-"""
+"""Build the experiment review website from tracked snapshots without training data."""
 
 import argparse
+import base64
 import html
 import json
 import re
@@ -17,6 +14,8 @@ TEMPLATES = Path(__file__).parent
 PAGES = {
     'index': 'European electricity price experiments',
     'models': 'Models and architecture browser',
+    'cutoff-audit': 'Audited day-ahead GAT baseline',
+    'heat-experiments': 'Heat experiments | European power prices',
     'latest': 'Latest daily electricity price forecasts',
     'europe-map': 'European bidding-zone graph through time',
     'updates': 'How much recent training helps',
@@ -30,6 +29,8 @@ PAGES = {
 NAVIGATION_LABELS = {
     'index': 'Overview',
     'models': 'Models & architecture',
+    'cutoff-audit': 'Cutoff audit',
+    'heat-experiments': 'Heat experiments',
     'latest': 'Latest forecasts',
     'europe-map': 'Europe graph',
     'updates': 'Recent training',
@@ -123,6 +124,24 @@ def build(snapshot, output):
             page_script = model_selection + '\n' + metric_script + '\n' + (TEMPLATES / 'latest.js').read_text()
             footer = ('Live research forecasts · <a href="latest-data.json" download>Download forecast snapshot</a> · '
                       '<a href="methods.html">Historical evaluation methods</a>')
+        if page == 'cutoff-audit':
+            audit_path = ROOT / 'results/cutoff_audit.json'
+            audit = json.loads(audit_path.read_text())
+            if audit['schema_version'] != 1:
+                raise ValueError('Unsupported cutoff audit schema')
+            page_payload = json.dumps(audit, separators=(',', ':'), allow_nan=False).replace('<', '\\u003c')
+            page_script = model_selection + '\n' + (TEMPLATES / 'cutoff_audit.js').read_text()
+            shutil.copyfile(audit_path, output / 'cutoff-audit-data.json')
+            footer = ('<a href="cutoff-audit-data.json" download>Download the audit results and monthly scores</a> · '
+                      '<a href="methods.html">Evaluation methods</a>')
+        if page == 'heat-experiments':
+            chart = (TEMPLATES / 'assets/heatwave-hourly-price.png').read_bytes()
+            content = content.replace('__HEATWAVE_PRICE_CHART__', base64.b64encode(chart).decode('ascii'))
+            page_css += '\n' + (TEMPLATES / 'heat_experiments.css').read_text()
+            page_script, page_payload = model_selection, '{}'
+            footer = ('<a href="cutoff-audit.html">Cutoff audit</a> · '
+                      '<a href="morning-weather.html">Morning weather experiments</a> · '
+                      '<a href="methods.html">Evaluation methods</a>')
         if page == 'morning-weather':
             study_path = ROOT / 'results/morning_weather_study.json'
             page_payload = json.dumps(json.loads(study_path.read_text()), separators=(',', ':'),

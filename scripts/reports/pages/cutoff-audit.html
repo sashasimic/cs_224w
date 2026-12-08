@@ -1,0 +1,51 @@
+<h1>Day-ahead GAT cutoff audit</h1>
+<p class="lead">A replay of Sasha’s 45-zone GAT using inputs available by 10:00 UTC on D−1. Monthly updates use earlier delivery days and both runs start from the same 50-epoch fit.</p>
+<div class="model-scorecards" id="audit-scorecards"></div>
+<p id="audit-result"></p>
+<p><a href="#audit-comparison">Compare results</a> · <a href="#audit-replay">Inspect a month</a> · <a href="#audit-weather">Check GFS coverage</a></p>
+
+<section id="audit-comparison">
+  <h2>Compare forecast error</h2>
+  <div class="controls">
+    <label>Evaluation split<select id="audit-split"><option value="test">Test</option><option value="val">Validation</option></select></label>
+    <label>Price error metric<select id="audit-metric"><option value="mae">Mean absolute error (MAE)</option><option value="rmse">Root mean squared error (RMSE)</option></select></label>
+  </div>
+  <p class="metric-note" id="audit-score-context" aria-live="polite"></p>
+  <figure class="panel">
+    <div id="audit-comparison-bars"></div>
+    <figcaption>Bars start at zero. Smaller values mean lower error.</figcaption>
+  </figure>
+  <p>Sasha’s published replay selected its starting weights using the full validation year. It also included ENTSO-E and JAO inputs with unverified historical versions, plus recent ERA5 weather. The audited run uses a fixed checkpoint and fewer inputs, so the score gap combines both changes. <a id="audit-published-source">Published run record</a>.</p>
+</section>
+
+<section id="audit-replay">
+  <h2>Inspect the monthly replay</h2>
+  <label>Delivery month<select id="audit-month"></select></label>
+  <p id="audit-update" aria-live="polite"></p>
+  <p class="metric-note" id="audit-month-context"></p>
+  <figure class="panel"><div id="audit-month-bars"></div></figure>
+</section>
+
+<section>
+  <h2>What enters each forecast</h2>
+  <div class="flow">
+    <div><strong>Price and weather</strong><p>Lagged auction prices, calendar fields and the archived GFS temperature, wind and solar forecast.</p></div>
+    <div><strong>Zone and hour encoders</strong><p>A GRU summarizes the last 168 hours of price history. A bidirectional GRU mixes the delivery-hour inputs already known at the cutoff.</p></div>
+    <div><strong>Graph attention and price</strong><p>Two GATv2 blocks pass messages on 180 directed interconnectors. The price head converts the predicted residual back to EUR/MWh.</p></div>
+  </div>
+  <p id="audit-fit"></p>
+  <p>The replay assumes prior-day auction prices were published on schedule and uses the archived prices. These periods have been inspected in earlier experiments.</p>
+</section>
+
+<section id="audit-weather">
+  <h2>Which GFS cycles arrived by 10:00 UTC?</h2>
+  <p id="audit-weather-context"></p>
+  <div class="table-wrap">
+    <table>
+      <caption>Complete forecast cycles available at the D−1 cutoff, by delivery day</caption>
+      <thead><tr><th scope="col">Scoring split</th><th scope="col">06 UTC ready</th><th scope="col">00 UTC fallback</th></tr></thead>
+      <tbody id="audit-weather-coverage"></tbody>
+    </table>
+  </div>
+  <p>NOAA’s upload timestamps are a proxy for when a complete model cycle became available. The price replay reads the 00 UTC forecast values from the pinned weather archive. <a href="https://registry.opendata.aws/noaa-gfs-bdp-pds/">NOAA GFS archive</a>.</p>
+</section>

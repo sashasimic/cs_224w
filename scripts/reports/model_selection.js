@@ -22,7 +22,7 @@
     }
     const context=document.getElementById('global-model-context');
     if(context) {
-      context.hidden=page==='models';
+      context.hidden=['models','cutoff-audit','heat-experiments'].includes(page);
       const descriptions={index:'This overview summarizes the GAT adaptation studies.',latest:'Live curves belong to the deployed daily GAT checkpoint. The browser selection is for saved results and architecture.',updates:'This page compares training recipes within the GAT family.',augmentation:'This page documents the original GAT augmentation studies.',constraints:'This page documents GAT constraint experiments.', 'early-stopping':'This page documents the GAT epoch-selection experiment.',markets:'This page retains its named GAT-versus-ridge benchmark comparison.',methods:'These methods describe the original GAT experiments.','europe-map':'This map shows the shared bidding-zone topology.'};
       context.replaceChildren();
       const text=document.createElement('span');text.textContent=`Browsing ${byId.get(current).name}. ${descriptions[page]||''} `;
