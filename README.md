@@ -10,6 +10,27 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 
 **Best model: ZoneGAT** ([epgnn/models/gat.py](epgnn/models/gat.py), config [zonegat_seed0_fit.yaml](configs/experiments/zonegat_seed0_fit.yaml)). It is built in three stages:
 
+```mermaid
+flowchart LR
+    subgraph pre ["1. Pre-processing"]
+        hist["Last 168 hours<br/>(8 columns)"] --> gru["GRU"]
+        day["Inputs for each hour of day D<br/>(50 columns)"] --> enc["Linear"]
+        gru --> enc
+        gru --> mixer["Bidirectional GRU<br/>across the 25 hours"]
+        day -.->|known at the cutoff| mixer
+        enc --> add(("+"))
+        mixer --> add
+    end
+    subgraph mp ["2. Message passing (2 layers)"]
+        gat["GATv2, 4 heads,<br/>over the interconnectors"] --> ffn["Feed-forward"]
+    end
+    subgraph post ["3. Post-processing"]
+        mlp["MLP"] --> out["Price change on last week,<br/>for every zone and hour"]
+    end
+    add --> gat
+    ffn --> mlp
+```
+
 - **1. Pre-processing: node features.** A GRU reads each zone's last 168 hours. Joined with that hour's inputs for day D, this gives every zone a node embedding for every delivery hour. A bidirectional GRU then runs across the 25 delivery-hour slots of day D (25 so that the day of the autumn clock change fits), so each hour also sees the rest of the day.
 - **2. Message passing.** Two GATv2 layers, with 4 heads, pass messages over the interconnectors, on one graph per delivery hour. A batch of days is one large graph made of all its hour snapshots, as in PyG's graph mini-batching.
 - **3. Post-processing.** An MLP predicts each node's price as a change from the same hour last week (in asinh units, which squeeze price spikes and keep negative prices).
