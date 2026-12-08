@@ -14,7 +14,7 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 - **2. Message passing.** Two GATv2 layers, with 4 heads, pass messages over the interconnectors, on one graph per delivery hour. A batch of days is one large graph made of all its hour snapshots, as in PyG's graph mini-batching.
 - **3. Post-processing.** An MLP predicts each node's price as a change from the same hour last week (in asinh units, which squeeze price spikes and keep negative prices).
 - **Loss.** Masked L1 plus a term on the price differences between linked zones (the spreads), with weight 0.5.
-- **Training.** Adam at a learning rate of 1e-3, batches of 16 days, hidden size 64, dropout 0.1, 50 epochs, keeping the weights of the best validation epoch. The model is fit once on 2016-01-01 to 2024-03-31. Then, over validation and test, it is trained a little further before each calendar month (fine-tuned) on the 730 days before it: 8 passes at a learning rate of 1e-4. This is Sophie-An's method; Arsen's study suggested the 8 passes.
+- **Training.** Adam at a learning rate of 1e-3, batches of 16 days, hidden size 64, dropout 0.1, 50 epochs, keeping the weights of the best validation epoch. The model is fit once on 2016-01-01 to 2024-03-31. Then, over validation and test, it is trained a little further before each calendar month (fine-tuned) on the 730 days before it: 8 passes at a learning rate of 1e-4.
 
 **Split** ([configs/splits.json](configs/splits.json)), by delivery day: pretrain 2016-01-01 – 2022-06-08, train 2022-06-09 – 2024-03-31, validation 2024-04-01 – 2025-03-31, test 2025-04-01 – 2026-09-30.
 
@@ -61,7 +61,7 @@ gcloud auth login
 gcloud auth application-default login     # credentials for the Python client
 ```
 
-The data is in a **private** Google Cloud Storage bucket, `gs://cs224w-epgnn-datasets`. To get read access, send Sasha Simic the Google account you will use. Without access you can still read every number, because the `results/*.json` files are in git.
+The data is in a **private** Google Cloud Storage bucket, `gs://cs224w-epgnn-datasets`. To get read access, send the project team the Google account you will use. Without access you can still read every number, because the `results/*.json` files are in git.
 
 ```bash
 scripts/datasets.py pull                       # the two tables this commit pins, about 860 MB, into datasets/
@@ -77,7 +77,7 @@ tar -xf datasets/model_runs_v1.5.tar           #   run in the repo root: restore
 | `zone_features_hourly` v1.4 | per (zone, hour), 45 zones, Jan 2016 – Sep 2026: price (the target), price lags, load forecast, weather and its lags, plus engineered columns: weather known at the cutoff, yesterday's price statistics, load-forecast shape, heat stress, Core zones' exposure to the flow-based constraints (`jao_*`), wind and solar forecasts (`ws_*`), outages (`outage_*`, unused on main), GFS morning weather (`gfs_*`) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
 | `zone_edges_hourly` v1.0 | per (from zone, to zone, hour): physical flow and its lags, JAO `maxbex` and scheduled flow; 180 directed interconnectors. The model takes its list of links from here | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 
-Both tables come from Sophie-An's feature pipeline; the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
+Both tables come from the project's feature pipeline; the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
 
 ## Reproducing a run
 
@@ -126,15 +126,6 @@ Errors are in EUR/MWh over all 45 zones. "Relative" is the MAE divided by the MA
 
 The relative and spread columns of the two ZoneGAT rows are for seed 0. The three fine-tuned seeds' forecasts, averaged, score 14.26 on test.
 
-What we found:
-
-- **Inputs mattered more than graph structure.**
-  - The morning GFS weather forecast gave the largest gain, and the gain held under fine-tuning: 16.82 → 14.89.
-  - Tomorrow's ENTSO-E wind and solar forecast would be worth about 2.7, but most zones publish it after the cutoff.
-- **Links between zones.** On validation, real links beat the controls (17.43 against 17.91). On test, the same network with the links switched off or shuffled did slightly better (18.65 and 18.66 against 19.00).
-- **Transmission constraints.** They help when the model is fit once (-0.91). Under monthly fine-tuning the gain shrinks to about 0.1. Constraint nodes in a heterogeneous graph did no better than six per-zone summaries; they kept only a small gain on spreads between Core zones.
-- **Monthly fine-tuning** lowers the test MAE by about 0.9 (15.37 → 14.52 for seed 0).
-
 ## Experiments on other branches
 
 `main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report.
@@ -145,7 +136,7 @@ What we found:
 | `experiments_constraints` | JAO Core flow-based constraints wired in seven ways: as numbers on links, as constraint nodes (heterogeneous graph) and as links folded through constraints. Also each link's capacity (`maxbex`) | Fit once, all seven help (0.45–0.83), but less than the summaries (0.91). Fine-tuned: 16.76–16.94 against 16.82, so none can be told apart. Only constraint nodes and folded links keep a gain on the spread error between Core zones (0.16–0.20). Capacity gives no gain over a random-day control |
 | `experiments_windsolar` | ENTSO-E day-ahead wind and solar forecasts as inputs: the forecast made one day earlier (known at the cutoff) or the forecast for the delivery hour. Includes the code that builds the `ws_*` and `gfs_*` columns and the check of publication times | Made one day earlier: -0.28 fine-tuned (16.92 → 16.64) without the constraint summaries. For the delivery hour: -2.7 (16.82 → 14.15). Only 10 of 45 zones publish that forecast by the cutoff, so -2.7 is an upper bound |
 | `experiments_outages` | Generation capacity out of service, as announced by the cutoff (every version of every ENTSO-E outage record) | No gain when fine-tuned (-0.04 to -0.01) |
-| `experiments_gfs10` | NOAA GFS morning weather forecast for 10 zones (Arsen's first build) | 16.82 → 15.58 fine-tuned |
+| `experiments_gfs10` | NOAA GFS morning weather forecast for 10 zones (the first build) | 16.82 → 15.58 fine-tuned |
 | `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries | Fine-tuned with 2 passes: 16.65, 14.89 and 14.97, against 14.64 for the full model |
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs | No change helped. 1 or 8 heads: about +0.27. Per-zone output heads: +0.13 to +0.36 (they overfit). The structure variants were all within 0.07 of 14.64 fine-tuned; the market-wide node lowered the spread error by 0.11 |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each | Mean over seeds: 14.73 with 2 passes and 14.60 with 4, against 14.57 with the 8 used on `main` |
@@ -252,9 +243,9 @@ Pull any of these with `scripts/datasets.py pull NAME@VERSION`. Add `--pin` to p
 | `entsoe_physical_flows` | v1.2 | hourly cross-border flows, 426 directed pairs, Jan 2016 – Oct 2026 |
 | `entsoe_wind_solar_forecast` | v1.0 | day-ahead forecasts of solar, onshore and offshore wind, 46 areas, Jan 2016 – Oct 2026 (scripts on `experiments_windsolar`) |
 | `entsoe_generation_outages` | v1.0 | generation capacity out, as announced by the cutoff, 46 areas (scripts on `experiments_outages`) |
-| `morning_weather_gfs` | v1.1 | NOAA GFS forecast of the run starting 00:00 UTC on D-1, all 45 zones, May 2021 – Sep 2026 (Arsen's scripts) |
+| `morning_weather_gfs` | v1.1 | NOAA GFS forecast of the run starting 00:00 UTC on D-1, all 45 zones, May 2021 – Sep 2026 |
 | `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
-| `zone_nodes_hourly` | v1.0 | Sophie-An's base zone table; its 27 columns are part of `zone_features_hourly`, unchanged |
+| `zone_nodes_hourly` | v1.0 | the base zone table; its 27 columns are part of `zone_features_hourly`, unchanged |
 | `constraints_hourly`, `constraint_catalog` | v1.0 | Core flow-based constraints with margins and PTDFs, Jun 2022 – Oct 2026 (pinned on `experiments_constraints`) |
 | `jao_cnec_hourly` | v1.0 | JAO constraints per hour with RAM, Fmax and PTDF per zone, May 2015 – Oct 2026 |
 | `model_runs` | v1.5 | saved weights and forecasts of the 13 runs on `main`; v1.4 holds the 77 experiment runs to 6 Dec, and v1.6 the 18 later ones (the passes and architecture runs and seeds 1 and 2), both under their old names |

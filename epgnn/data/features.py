@@ -26,7 +26,7 @@ HISTORY = ["price_lag24", "price_lag168", "load_fc", "net_import", "temp_pw", "t
 # Never an input for day D: outcomes of day D itself.
 OUTCOMES = ["price", "net_import", "has_price", "price_filled"]
 
-# ---- derived columns of the zone table (built by Sophie-An's feature pipeline, extended in later versions) ----
+# ---- derived columns of the zone table (built by the project's feature pipeline, extended in later versions) ----
 # samples.day_inputs fetches a column from there (tables.engineered) when a feature set names one that is not a
 # base column.
 HAS = "has:"                 # "has:<col>" is a 0/1 day-D input: 1 where <col> has a value at that hour
@@ -58,7 +58,7 @@ WINDSOLAR = ["ws_solar_share", "ws_wind_share", "ws_residual_rel", "ws_res_share
              "ws_europe_res_share"]
 WINDSOLAR_LAG24 = [f"{column}_lag24" for column in WINDSOLAR]
 WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]    # which of the two types has a value
-# The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
+# The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs) as zone
 # inputs: columns of zone_features_hourly (all 45 zones from May 2021 in v1.4; ten zones in v1.3), computed from that raw
 # table and entsoe_wind_solar_forecast (the code is on branch experiments_windsolar). A forecast of the delivery hour
 # itself from a run that starts ten hours before the cutoff; of the 1,978 runs behind the table, 1,976 were in NOAA's

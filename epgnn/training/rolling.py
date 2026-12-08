@@ -1,7 +1,7 @@
 """Monthly fine-tuning over the evaluation period ("rolling"). The model is kept and trained a little more every
 month; it is never rebuilt from scratch.
 
-This is Sophie-An's method, applied to our models:
+How it works:
   1. After the normal fit, we go through the evaluation days (validation and test together, in date order) one
      calendar month at a time.
   2. Each month is forecast with the weights the model has at that point.

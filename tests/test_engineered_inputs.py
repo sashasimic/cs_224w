@@ -1,7 +1,7 @@
 """The engineered day-D inputs from zone_features_hourly: nothing in them may come from after the cutoff.
 Run from the repository root: python -m pytest tests/test_engineered_inputs.py
 
-The columns are computed by Sophie-An's feature pipeline, which is not part of this repository, so we cannot rebuild
+The columns are computed by the project's feature pipeline, which is not part of this repository, so we cannot rebuild
 them here from a table whose future has been destroyed. Instead, each group is checked against the zone table:
   1. on an ordinary day the inputs are the table's values, and the base inputs are unchanged
   2. the cutoff-safe weather is the observation 24 hours back if that hour was over by the cutoff, else 48 hours back
