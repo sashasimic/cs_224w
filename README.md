@@ -373,12 +373,12 @@ python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45.yaml    
 python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_jao24_gfs45_rolling.yaml     # fine-tuned every month; needs the fit's model.pt
 ```
 
-The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) were made with `zone_features_hourly` v1.3 pinned; every result file records the versions it read. Two differences are given for each run: to the best model trained the same way (`jao24`, test 17.80, for a run fit once; `jao24_rolling`, 16.82, for a fine-tuned run), and to the same model without the morning weather, which is the effect of the weather alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
+The three ten-zone runs (`gfs`, `jao24_gfs`, `jao24_gfs_rolling`) read `zone_features_hourly` v1.3, which `main` does not pin; their configs and results are on branch `experiments_gfs10`. Two differences are given for each run: to the best model trained the same way (`jao24`, test 17.80, for a run fit once; `jao24_rolling`, 16.82, for a fine-tuned run), and to the same model without the morning weather, which is the effect of the weather alone. Fit once (seed 0, 50 epochs); differences in test MAE with a 95% interval from a paired bootstrap over calendar weeks, negative is better:
 
 | Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
 |---|---|---|---|---|---|---|---|---|
-| `gfs` | `e50` (no constraints) + morning weather | 10 | 15.87 | 16.40 | 17.36 | 13.51 | -1.40 [-1.61, -1.20] | -2.31 [-2.68, -1.94] |
-| `jao24_gfs` | `jao24` (the best model) + morning weather | 10 | 15.75 | 16.63 | 17.59 | 13.79 | -1.17 [-1.36, -0.97] | -1.17 [-1.36, -0.97] |
+| `gfs` (branch `experiments_gfs10`) | `e50` (no constraints) + morning weather | 10 | 15.87 | 16.40 | 17.36 | 13.51 | -1.40 [-1.61, -1.20] | -2.31 [-2.68, -1.94] |
+| `jao24_gfs` (branch `experiments_gfs10`) | `jao24` (the best model) + morning weather | 10 | 15.75 | 16.63 | 17.59 | 13.79 | -1.17 [-1.36, -0.97] | -1.17 [-1.36, -0.97] |
 | `gfs45` | `e50` + morning weather | 45 | 15.39 | 15.75 | 16.83 | 13.37 | -2.05 [-2.35, -1.78] | -2.96 [-3.36, -2.57] |
 | `jao24_gfs45` | `jao24` + morning weather | 45 | 15.45 | 16.29 | 17.87 | 13.61 | -1.51 [-1.88, -1.11] | -1.51 [-1.88, -1.11] |
 | `jao24_ws24_gfs45` | `jao24_ws24` (+ the wind and solar forecast of one day earlier) + morning weather | 45 | 15.29 | 15.37 | 16.34 | 13.27 | -2.43 [-2.74, -2.12] | -1.93 [-2.22, -1.66] |
@@ -387,7 +387,7 @@ Fine-tuned every month (the ten-zone `gfs` was not fine-tuned):
 
 | Config (`c3_gat_hourmix_feat_...`) | Inputs | Zones with their own weather | Val MAE | Test MAE | Test MAE, Core | Test spread MAE | Test difference to the best model trained the same way | Test difference to the same model without the morning weather |
 |---|---|---|---|---|---|---|---|---|
-| `jao24_gfs_rolling` | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
+| `jao24_gfs_rolling` (branch `experiments_gfs10`) | `jao24_gfs` fine-tuned | 10 | 15.64 | 15.58 | 16.10 | 13.09 | -1.24 [-1.42, -1.05] | -1.24 [-1.42, -1.05] |
 | `gfs45_rolling` | `gfs45` fine-tuned | 45 | 15.16 | 14.97 | 15.65 | 12.80 | -1.85 [-2.08, -1.62] | -1.95 [-2.19, -1.72] |
 | `jao24_gfs45_rolling` | `jao24_gfs45` fine-tuned | 45 | 15.20 | 14.89 | 15.51 | 12.80 | -1.93 [-2.16, -1.69] | -1.93 [-2.16, -1.69] |
 | `jao24_ws24_gfs45_rolling` | `jao24_ws24_gfs45` fine-tuned | 45 | 15.08 | 14.64 | 15.40 | 12.75 | -2.18 [-2.42, -1.94] | -2.00 [-2.25, -1.76] |
