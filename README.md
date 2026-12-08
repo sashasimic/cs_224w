@@ -82,13 +82,13 @@ The structure is in place; only the non-trainable persistence reference runs tod
 | `c1_xgb_zone` | 1b | per-zone XGBoost, own features | done: test MAE 21.2, rel 0.73 |
 | `c2_xgb_neighbours` | 2 | + neighbours' features | done: test MAE 21.0, rel 0.73 |
 | `c25_gru_mlp` | 2.5 | GRU + MLP per zone, no graph (the no-edge case of 3) | done: test MAE 20.4, rel 0.70, spread 15.1 |
-| `c3_gat_interconnects` | 3 | GRU + GATv2 on the interconnector graph | done: test MAE 19.9, rel 0.69, spread 15.2 |
-| `c3_gat_pe_time` | 3 + PE | + zone positional encoding (Laplacian, k = 8) and cyclic time features | done: test MAE 20.3, rel 0.70, spread 15.0 |
+| `c3_gat_interconnects` (branch `experiments_misc_explorations`) | 3 | GRU + GATv2 on the interconnector graph | done: test MAE 19.9, rel 0.69, spread 15.2 |
+| `c3_gat_pe_time` (branch `experiments_misc_explorations`) | 3 + PE | + zone positional encoding (Laplacian, k = 8) and cyclic time features | done: test MAE 20.3, rel 0.70, spread 15.0 |
 | `c3_gat_hourmix` | 3 + hours | + cross-hour layer: bidirectional GRU over the 25 delivery hours, columns known at the cutoff only | done: test MAE 19.0, rel 0.66, spread 14.4 |
 | `c3_gat_hourmix_shuffled` | control | `c3_gat_hourmix` with the links rewired at random (every zone keeps its number of links) | done: test MAE 18.7, rel 0.64, spread 14.3 (val MAE 17.9 vs 17.4 with real links) |
 | `c3_gat_hourmix_self` | control | `c3_gat_hourmix` with every zone attending only to itself (same weights, no links) | done: test MAE 18.7, rel 0.64, spread 14.2 (val MAE 17.9) |
-| `c3_gat_hourmix_edgefeat` (+ `_shuffled`) | 3 + hours + link features | lagged flows on every link, used inside the GATv2 attention; shuffled control gets random links with a random real link's flows | done: test MAE 18.5, rel 0.64, spread 14.3 (val 17.6); shuffled 18.3, 0.63, 14.5 (val 17.6) |
-| `c3_gat_hourmix_pair` (+ `_shuffled`) | 3 + hours + pairwise messages | message computed from both zones and the link's lagged flows, summed over links; same shuffled control | done: test MAE 18.5, rel 0.64, spread 14.0 (val 17.6); shuffled 18.7, 0.64, 14.0 (val 17.9) |
+| `c3_gat_hourmix_edgefeat` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + link features | lagged flows on every link, used inside the GATv2 attention; shuffled control gets random links with a random real link's flows | done: test MAE 18.5, rel 0.64, spread 14.3 (val 17.6); shuffled 18.3, 0.63, 14.5 (val 17.6) |
+| `c3_gat_hourmix_pair` (+ `_shuffled`) (branch `experiments_misc_explorations`) | 3 + hours + pairwise messages | message computed from both zones and the link's lagged flows, summed over links; same shuffled control | done: test MAE 18.5, rel 0.64, spread 14.0 (val 17.6); shuffled 18.7, 0.64, 14.0 (val 17.9) |
 
 A 14-day history window (336 h) for the GRU was tried twice and stopped early because the validation loss tracked the 7-day window: after 5 epochs without the cross-hour layer (0.3079 vs 0.3082 at epoch 4) and after 14 with it (0.2705 vs 0.2709 by epoch 13). Their configs were removed in the cleanup.
 
@@ -112,42 +112,9 @@ Moved to branch `experiments_constraints`, with its code, configs and results. I
 
 ### Engineered features and constraint exposure (not a checkpoint)
 
-These runs are kept out of the checkpoint table too. They keep the layers of `c3_gat_hourmix` and change only what goes in: the day-D inputs come from Sophie-An's engineered zone table (`zone_features_hourly`, built by `epgnn.pipeline` on branch `skl`). Each run adds one group of inputs to the run before it, so a gain can be traced to that one addition. Every input is known at the cutoff (`tests/test_engineered_inputs.py`).
+Moved to branch `experiments_misc_explorations`, with its configs and results; the comparison is on the page "Cross-hour GAT on engineered features". Starting from the cross-hour GAT `c3_gat_hourmix` (test MAE 19.00), each run added one group of inputs: weather known at the cutoff instead of the 24-hour lag (18.80), Sophie-An's 14 engineered columns from `zone_features_hourly` (18.71), and the six constraint summaries of D-1 (17.80, the then-best model `jao24`). The summaries were the one clear gain fit once (-0.91 [-1.17, -0.66]); every input of the best model descends from this line.
 
-| Run | Config | What it adds to the run before | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
-|---|---|---|---|---|---|---|
-| baseline | `c3_gat_hourmix` | from the table above: 11 day-D inputs, lag-24 weather | 17.43 | 19.00 | 20.87 | 14.35 |
-| 1 | `c3_gat_hourmix_asof_e50` | cutoff-safe weather (`*_asof`) in place of the lag-24 weather | 17.57 | 18.80 | 20.70 | 14.33 |
-| 2 | `c3_gat_hourmix_feat_e50` | 14 engineered columns: yesterday's price statistics, its mean over Europe and over the neighbours, load-forecast shape, heat stress, weekend. The cross-hour layer reads every day-D input (`mixer_inputs: all`) | 17.40 | 18.71 | 20.82 | 14.23 |
-| 3 | `c3_gat_hourmix_feat_jao24` | each Core zone's exposure to the flow-based constraints of D-1: 6 columns and a 0/1 "has a value" column | **17.10** | **17.80** | **19.30** | 14.19 |
-| 4 (branch `experiments_constraints`) | `c3_gat_hourmix_feat_jao_e50` | run 2 plus the same exposure for day D itself. JAO publishes that domain at 10:30 local time on D-1, before the cutoff, but the table has no publication time per hour, so this run is conditional on on-time publication | 17.04 | 18.16 | 19.99 | 14.21 |
-
-Single seed, 45 zones, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the results files).
-
-Steps between runs, as MAE differences with a 95% interval from a paired bootstrap over calendar weeks (2,000 resamples of the saved predictions). Negative is better.
-
-| Step | Validation | Test |
-|---|---|---|
-| run 1 − baseline (safe weather) | +0.15 [+0.09, +0.21] | −0.20 [−0.31, −0.09] |
-| run 2 − run 1 (engineered columns) | −0.17 [−0.40, +0.08] | −0.09 [−0.31, +0.13] |
-| run 3 − run 2 (constraints of D-1) | −0.30 [−0.48, −0.12] | −0.91 [−1.17, −0.66] |
-| run 4 − run 2 (constraints of day D) | −0.37 [−0.59, −0.16] | −0.55 [−0.75, −0.35] |
-| run 4 − run 3 (day D against D-1) | −0.07 [−0.21, +0.08] | +0.36 [+0.16, +0.57] |
-| run 3 − baseline | −0.32 [−0.51, −0.16] | −1.20 [−1.48, −0.95] |
-
-Result: the constraint exposure is the one addition that clearly helps. Run 3 is 0.91 below run 2 on test and 0.30 below on validation, and the gain is largest where the constraints are: 1.52 on the Core zones on test against 0.67 on the others. The constraints of day D are no better than those of D-1 (level on validation, 0.36 worse on test), so run 3, which needs no assumption about publication time, is the one to keep. The engineered columns alone and the cutoff-safe weather move the error by less than the noise below. This is one seed: the constraint gain needs other seeds before it counts as a finding.
-
-**Same training for every run.** With the default `patience: 8`, runs 1, 2 and 4 first stopped early while run 3 and the baseline reached epoch 50. The `_e50` configs repeat them with `patience: 50`; the early epochs are identical, so each pair is one training at two stopping points:
-
-| Run | Stopped early | Val / test MAE | 50 epochs | Val / test MAE |
-|---|---|---|---|---|
-| 1 | `c3_gat_hourmix_asof` (38 epochs, best 30) | 17.76 / 18.55 | `c3_gat_hourmix_asof_e50` (best 49) | 17.57 / 18.80 |
-| 2 | `c3_gat_hourmix_feat` (40 epochs, best 32) | 17.44 / 18.38 | `c3_gat_hourmix_feat_e50` (best 41) | 17.40 / 18.71 |
-| 4 (branch `experiments_constraints`) | `c3_gat_hourmix_feat_jao` (32 epochs, best 24) | 17.25 / 18.01 | `c3_gat_hourmix_feat_jao_e50` (best 41) | 17.04 / 18.16 |
-
-Training on lowered the validation error a little each time and raised the test error by 0.15 to 0.33. So run 3 did not win by training longer, and the test MAE of one run moves by about 0.3 with its stopping point: a step smaller than that cannot be told from noise.
-
-**25-hour day.** On the day of the autumn clock change the 24-hour-lag columns of `zone_features_hourly` read day D's own first hour in their last slot, and `price_d1_*` include that price on every slot of the day. `samples.day_inputs` replaces those values (`features.LAG24_COLUMNS`, `features.PRICE_D1`), so the runs above do not see them; code that reads the table directly should apply the same rule.
+**25-hour day.** On the day of the autumn clock change the 24-hour-lag columns of `zone_features_hourly` read day D's own first hour in their last slot, and `price_d1_*` include that price on every slot of the day. `samples.day_inputs` replaces those values (`features.LAG24_COLUMNS`, `features.PRICE_D1`), so no model sees them; code that reads the table directly should apply the same rule.
 
 ### Attention heads and per-zone output heads (not a checkpoint)
 
@@ -193,8 +160,8 @@ Fit once (seed 0, 50 epochs, `patience: 50`):
 
 | Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
 |---|---|---|---|---|---|
-| `e50` | no constraints, no wind and solar (from above) | 17.40 | 18.71 | 20.82 | 14.23 |
-| `jao24` | the best model: six constraint summaries (from above) | 17.10 | 17.80 | 19.30 | 14.19 |
+| `e50` (branch `experiments_misc_explorations`) | no constraints, no wind and solar | 17.40 | 18.71 | 20.82 | 14.23 |
+| `jao24` (branch `experiments_misc_explorations`) | the then-best model: six constraint summaries | 17.10 | 17.80 | 19.30 | 14.19 |
 | `ws24` (branch `experiments_windsolar`) | `e50` + the forecast of the same hour one day earlier | 16.99 | 17.50 | 19.02 | 14.10 |
 | `jao24_ws24` | `jao24` + the forecast of the same hour one day earlier | 17.10 | 17.31 | 18.62 | 14.11 |
 | `ws` (branch `experiments_windsolar`) | `e50` + the forecast of the delivery hour | 14.55 | 16.30 | 17.56 | 13.15 |
@@ -205,8 +172,8 @@ Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-t
 
 | Config (`c3_gat_hourmix_feat_...`) | Inputs | Val MAE | Test MAE | Test MAE, Core | Test spread MAE |
 |---|---|---|---|---|---|
-| `rolling` | `e50` fine-tuned (from above) | 17.14 | 16.92 | 18.02 | 13.56 |
-| `jao24_rolling` | `jao24` fine-tuned (from above) | 17.04 | 16.82 | 17.88 | 13.57 |
+| `rolling` (branch `experiments_misc_explorations`) | `e50` fine-tuned | 17.14 | 16.92 | 18.02 | 13.56 |
+| `jao24_rolling` (branch `experiments_misc_explorations`) | `jao24` fine-tuned | 17.04 | 16.82 | 17.88 | 13.57 |
 | `ws24_rolling` (branch `experiments_windsolar`) | `ws24` fine-tuned | 16.92 | 16.64 | 17.59 | 13.50 |
 | `jao24_ws24_rolling` | `jao24_ws24` fine-tuned | 16.94 | 16.65 | 17.65 | 13.55 |
 | `ws_rolling` (branch `experiments_windsolar`) | `ws` fine-tuned | 14.31 | 14.25 | 14.57 | 12.33 |
