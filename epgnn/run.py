@@ -4,7 +4,7 @@
 
 Config:
   name          run id (defaults to the file stem)
-  model         persistence | xgb | gat | hetero
+  model         persistence | xgb | gru_mlp | gat
   fit_splits    e.g. [pretrain, train]      (ignored by persistence)
   eval_splits   e.g. [val, test]
   zones         optional subset; default all zones in the table

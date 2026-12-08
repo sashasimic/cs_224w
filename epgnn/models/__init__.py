@@ -7,7 +7,6 @@ The runner (epgnn.run) builds the Samples, scores against weekly persistence and
 
 persistence  checkpoint 1a   price one week earlier
 xgb          checkpoints 1b, 2   gradient boosting per zone, feature set from the config
-gat          checkpoints 3, 3', 4a   GRU + GATv2 on the zone graph (interconnects / shuffled / + JAO summaries)
-hetero       checkpoint 4b   GRU + relational GATv2 over zone and constraint nodes (HeteroConv)
-encoders     the GRU history encoder shared by gat and hetero
+gat          checkpoint 3    GRU + GATv2 on the zone graph (the best model is one of its configurations)
+encoders     the GRU history encoder of gat
 """

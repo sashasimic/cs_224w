@@ -28,32 +28,6 @@
         }
       }
     },
-    "constraints_hourly": {
-      "version": "v1.0",
-      "files": {
-        "constraints_hourly.md": {
-          "md5": "3TCvGan1Ov5841ygHWwcGg==",
-          "size": 1850
-        },
-        "constraints_hourly.parquet": {
-          "md5": "6uLQyrCU8KWWE5ofb9J0SA==",
-          "size": 164963005
-        }
-      }
-    },
-    "constraint_catalog": {
-      "version": "v1.0",
-      "files": {
-        "constraint_catalog.md": {
-          "md5": "tLZ5fHbNREnWLolyFfPqUQ==",
-          "size": 1175
-        },
-        "constraint_catalog.parquet": {
-          "md5": "sWeep09H3/DyuKyo4dySEQ==",
-          "size": 376660
-        }
-      }
-    },
     "entsoe_wind_solar_forecast": {
       "version": "v1.0",
       "files": {

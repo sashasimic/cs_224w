@@ -7,11 +7,6 @@ Run from the repository root: python -m pytest tests/test_edge_inputs.py
   4. the shuffled graph carries every real link's series exactly once
   5. in the model, the link features of one hour move only that hour's forecasts (both message types)
 
-Link capacity (edge_inputs(capacity=...), features.EDGE_CAPACITY):
-  6. "day" appends the delivery hour's maxbex in both directions and a 0/1 column; nothing before June 2022
-  7. "day" reads no flow or schedule of the delivery day and no capacity of a later day
-  8. "lag24" is the capacity of the day before and reads nothing of the delivery day, also on the 25-hour day
-  9. "scrambled" keeps every link's values and its 0/1 column but moves them to other days
 """
 import numpy as np
 import pandas as pd
@@ -112,80 +107,3 @@ def test_link_features_move_only_their_own_hour() -> None:
         d[0, :, hour] = 0
         assert float(d.max()) < 1e-6, message
 
-
-N_FLOW = 2 * len(COLS)                       # the capacity columns follow the lagged flows
-
-
-def _with_edges(small: pd.DataFrame, hours: np.ndarray, capacity: str) -> np.ndarray:
-    """edge_inputs computed from an altered copy of the edge table."""
-    original = tables.edges
-    tables.edges = lambda: small
-    try:
-        return G.edge_inputs(ZONES, hours, capacity=capacity)
-    finally:
-        tables.edges = original
-
-
-def test_capacity_of_the_delivery_hour() -> None:
-    hours = _hours("2024-07-10")
-    x, ei = G.edge_inputs(ZONES, hours, capacity="day"), G.zone_graph(ZONES)
-    assert x.shape == (len(hours), ei.shape[1], N_FLOW + 3)
-    assert np.array_equal(x[..., :N_FLOW], G.edge_inputs(ZONES, hours), equal_nan=True)     # the flows are untouched
-    e = _edges().set_index(["from_zone", "to_zone", "ts_utc"])
-    for k in range(ei.shape[1]):
-        a, b = ZONES[ei[0, k]], ZONES[ei[1, k]]
-        for t in (0, 11, 23):
-            ts = pd.Timestamp(hours[t], tz="UTC")
-            want = np.log1p(np.array([e.loc[(a, b, ts), "maxbex"], e.loc[(b, a, ts), "maxbex"]], dtype="float32"))
-            assert np.isfinite(want).all() and np.allclose(x[t, k, N_FLOW:N_FLOW + 2], want, atol=1e-5)
-    assert (x[..., -1] == 1).all()
-    before = G.edge_inputs(ZONES, _hours("2021-07-10"), capacity="day")                    # Core went live in June 2022
-    assert np.isnan(before[..., N_FLOW:N_FLOW + 2]).all() and (before[..., -1] == 0).all()
-
-
-def test_day_capacity_reads_nothing_else_of_the_delivery_day() -> None:
-    for day in ("2024-10-27", "2025-01-15", "2025-03-30"):
-        hours = _hours(day)
-        clean = G.edge_inputs(ZONES, hours, capacity="day")
-        small = _edges()
-        t = pd.DatetimeIndex(small.ts_utc)
-        cut = pd.Timestamp(day, tz="UTC") - pd.Timedelta(days=1) + pd.Timedelta(hours=S.CUTOFF_UTC)
-        start, end = pd.Timestamp(hours[0], tz="UTC"), pd.Timestamp(hours[-1], tz="UTC")
-        small.loc[t >= cut, "flow_phys"] = 9e3
-        small.loc[t - 48 * H1 >= cut, "flow_phys_lag48"] = 9e3
-        small.loc[t - 168 * H1 >= cut, "flow_phys_lag168"] = 9e3
-        small.loc[t >= start, "flow_sched"] = 9e3                        # the auction's result for day D and later
-        small.loc[t - 24 * H1 >= start, "flow_sched_lag24"] = 9e3
-        small.loc[t > end, "maxbex"] = 9e3                               # capacities of later days
-        assert np.array_equal(clean, _with_edges(small, hours, "day"), equal_nan=True), day
-        small.loc[t >= start, "maxbex"] = 9e3                            # and the day's own capacity is what it reads
-        assert not np.array_equal(clean, _with_edges(small, hours, "day"), equal_nan=True), day
-
-
-def test_lagged_capacity_is_the_day_before() -> None:
-    hours = _hours("2024-07-10")
-    lag, day_before = G.edge_inputs(ZONES, hours, capacity="lag24"), G.edge_inputs(ZONES, hours - 24 * G.HOUR_NS, capacity="day")
-    assert np.isfinite(lag[..., N_FLOW:]).all() and np.array_equal(lag[..., N_FLOW:], day_before[..., N_FLOW:])
-    for day in ("2024-10-27", "2025-01-15", "2025-03-30"):               # 25-hour, ordinary and 23-hour day
-        hours = _hours(day)
-        clean = G.edge_inputs(ZONES, hours, capacity="lag24")
-        small = _edges()
-        small.loc[pd.DatetimeIndex(small.ts_utc) >= pd.Timestamp(hours[0], tz="UTC"), "maxbex"] = 9e3
-        assert np.isfinite(clean[..., N_FLOW:]).all()
-        assert np.array_equal(clean[..., N_FLOW:], _with_edges(small, hours, "lag24")[..., N_FLOW:]), day
-    long_day = G.edge_inputs(ZONES, _hours("2024-10-27"), capacity="lag24")
-    assert np.array_equal(long_day[24, :, N_FLOW:], long_day[23, :, N_FLOW:])   # the 25th hour repeats the 24th
-
-
-def test_scrambled_capacity_keeps_values_and_flag() -> None:
-    n = tables.nodes()
-    hours = pd.DatetimeIndex(n[n.zone == "FR"].ts_utc).tz_convert("UTC").as_unit("ns").asi8
-    real, scr = G.edge_inputs(ZONES, hours, capacity="day"), G.edge_inputs(ZONES, hours, capacity="scrambled", seed=0)
-    assert np.array_equal(real[..., :N_FLOW], scr[..., :N_FLOW], equal_nan=True)            # flows untouched
-    assert np.array_equal(real[..., -1], scr[..., -1]) and real[..., -1].any()              # same 0/1 column
-    for j in (N_FLOW, N_FLOW + 1):
-        assert np.array_equal(np.sort(real[..., j], axis=0), np.sort(scr[..., j], axis=0), equal_nan=True)   # same values per link
-    has = real[..., -1] == 1
-    assert (real[..., N_FLOW][has] != scr[..., N_FLOW][has]).mean() > 0.9                   # on other days
-    again = G.edge_inputs(ZONES, hours, capacity="scrambled", seed=0)
-    assert np.array_equal(scr, again, equal_nan=True)                                       # reproducible

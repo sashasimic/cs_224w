@@ -24,23 +24,21 @@ cs_224w/
 ├── epgnn/                   # the package ("electricity price GNN")
 │   ├── paths.py             # dataset_path(name, file): resolves datasets/<stem>_<version>.<ext>
 │   ├── splits.py            # reads configs/splits.json; split_of(delivery_day)
-│   ├── zones.py, jao.py     # zone codes, ENTSO-E mapping, JAO rules (used by the build scripts)
+│   ├── zones.py             # zone codes and the ENTSO-E mapping (used by the build scripts)
 │   ├── data/                # shared data layer: every model reads through here
 │   │   ├── tables.py        #   load the pinned tables, cached
 │   │   ├── features.py      #   named feature sets + the gate-closure rule (what day D may see)
 │   │   ├── samples.py       #   (zone, day) samples: 168 h history to the cutoff, day-D inputs, 24 targets + mask
 │   │   ├── scaling.py       #   asinh / residual-vs-last-week target, train-only z-scores
-│   │   ├── graph.py         #   zone graph + edge features; constraint nodes + PTDF relations (4b)
-│   │   ├── constraints.py   #   the Core flow-based domain as link numbers, folded links or constraint nodes (config key constraints of the gat model)
+│   │   ├── graph.py         #   zone graph, link features, Laplacian positions
 │   │   ├── windsolar.py     #   day-ahead wind and solar forecasts as zone features (the ws_* columns of zone_features_hourly v1.1)
 │   │   └── gfs.py           #   the morning weather forecast (NOAA GFS, Arsen's table) as zone features (the gfs_* columns of zone_features_hourly: ten zones in v1.3, all 45 in v1.4)
 │   ├── models/              # one module per model family, same run(cfg, fit_splits, eval_splits) interface
 │   │   ├── persistence.py   #   1a  (done)
 │   ├── gru_mlp.py       #   2.5 GRU + MLP, no graph (done)
 │   │   ├── xgb.py           #   1b, 2
-│   │   ├── encoders.py      #   HistoryGRU shared by gat and hetero
-│   │   ├── gat.py           #   3, 3', 4a
-│   │   └── hetero.py        #   4b
+│   │   ├── encoders.py      #   HistoryGRU of gat
+│   │   └── gat.py           #   3; the best model is one of its configurations
 │   ├── train.py             # masked + spread loss, training loop for the torch models
 │   ├── metrics.py           # MAE, RMSE, rel-MAE vs persistence, spread MAE / F1, slices
 │   ├── run.py               # python -m epgnn.run configs/experiments/<name>.yaml
@@ -49,7 +47,6 @@ cs_224w/
 ├── scripts/
 │   └── datasets/            # dataset tools, run by hand; nothing here is model code
 │       ├── datasets.py      #   pull / push / status / clean for versioned datasets
-│       ├── build_jao_cnec_hourly.py        #   JAO bundle -> constraint-node table (jao_cnec_hourly)
 │       ├── build_agg_zones_hourly.py       #   prices + load + weather -> one row per (zone, hour)
 │       ├── build_agg_zone_edges_hourly.py  #   physical flows -> one row per (zone_from, zone_to, hour)
 │       ├── pull_entsoe_extra.py                #   ENTSO-E API -> local cache: wind and solar forecasts and other items we do not have as bulk files
@@ -100,7 +97,6 @@ The structure is in place; only the non-trainable persistence reference runs tod
 | `c3_gat_hourmix_self` | control | `c3_gat_hourmix` with every zone attending only to itself (same weights, no links) | done: test MAE 18.7, rel 0.64, spread 14.2 (val MAE 17.9) |
 | `c3_gat_hourmix_edgefeat` (+ `_shuffled`) | 3 + hours + link features | lagged flows on every link, used inside the GATv2 attention; shuffled control gets random links with a random real link's flows | done: test MAE 18.5, rel 0.64, spread 14.3 (val 17.6); shuffled 18.3, 0.63, 14.5 (val 17.6) |
 | `c3_gat_hourmix_pair` (+ `_shuffled`) | 3 + hours + pairwise messages | message computed from both zones and the link's lagged flows, summed over links; same shuffled control | done: test MAE 18.5, rel 0.64, spread 14.0 (val 17.6); shuffled 18.7, 0.64, 14.0 (val 17.9) |
-| `c4b_hetero_constraints` | 4b | + constraint nodes and PTDF relations | tried 2026-11-25 with hourly constraint nodes: test MAE 20.6, worse than 3 (`results/c4b_hetero_constraints.json`); the model code was removed on 2026-11-26 and its config in the cleanup |
 
 A 14-day history window (336 h) for the GRU was tried twice and stopped early because the validation loss tracked the 7-day window: after 5 epochs without the cross-hour layer (0.3079 vs 0.3082 at epoch 4) and after 14 with it (0.2705 vs 0.2709 by epoch 13). Their configs were removed in the cleanup.
 
@@ -120,20 +116,7 @@ Ownership for the milestone: A owns `data/` + `metrics.py` + `models/xgb.py` (ch
 
 ### Link capacity ablation (not a checkpoint)
 
-These runs are kept out of the checkpoint table on purpose. They are not a new model: they take one row of that table, `c3_gat_hourmix_pair`, and add one input to its links, to ask a single question (H2 in its simplest form): does knowing a link's capacity for the delivery day help?
-
-`edge_capacity` adds three link features next to the lagged flows: JAO's maximum bilateral exchange (`maxbex`) in both directions and a 0/1 "has a capacity" column. `maxbex` exists for the Core borders from June 2022; the 0/1 column covers every other link and the years before. JAO publishes it at 10:30 local time on D-1 (Core Publication Tool handbook v2.2), before the cutoff, and derives it from the capacities handed to the auction. The edge table has no publication time per hour, so the delivery-hour version is conditional on on-time publication; the 24-hour-lag version is safe under any reading.
-
-| Config | Capacity on the links | Core MAE, val / test | Core spread MAE, val / test | All-zone test MAE |
-|---|---|---|---|---|
-| `c3_gat_hourmix_pair` | none (the baseline, from the table above) | 20.19 / 20.50 | 13.90 / 12.12 | 18.53 |
-| `c3_gat_hourmix_pair_cap` | of the delivery hour | 20.01 / 20.16 | 13.95 / 12.07 | 18.44 |
-| `c3_gat_hourmix_pair_cap_lag24` | of 24 hours earlier (published on D-2) | 20.03 / 20.05 | 13.97 / 12.11 | 18.37 |
-| `c3_gat_hourmix_pair_cap_scrambled` | control: capacity days permuted, same values and 0/1 column | 20.04 / 20.13 | 13.94 / 12.06 | 18.42 |
-
-Single seed, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the results files), spreads over Core-Core borders.
-
-Result: the capacity values add nothing. The real capacity and the scrambled control differ by 0.03 in Core MAE, far inside the 0.5 that single-seed variants of this model span. All three runs beat the baseline on Core MAE by 0.15 to 0.19 on validation and 0.34 to 0.45 on test, but the control gains the same, so that comes from the 0/1 column or the random start, not from the capacity, and one seed cannot tell those two apart. Spread MAE and spread F1 do not move.
+Moved to branch `experiments_constraints`, with its code, configs and results. It gave the links of `c3_gat_hourmix_pair` JAO's maximum bilateral exchange (`maxbex`) of each Core border, for the delivery hour or for 24 hours earlier. The capacity values added nothing: a control with the capacities of random days gained as much (Core test MAE 20.13, against 20.16 with the capacity of the delivery hour, 20.05 with that of the day before and 20.50 without any).
 
 ### Engineered features and constraint exposure (not a checkpoint)
 
@@ -145,7 +128,7 @@ These runs are kept out of the checkpoint table too. They keep the layers of `c3
 | 1 | `c3_gat_hourmix_asof_e50` | cutoff-safe weather (`*_asof`) in place of the lag-24 weather | 17.57 | 18.80 | 20.70 | 14.33 |
 | 2 | `c3_gat_hourmix_feat_e50` | 14 engineered columns: yesterday's price statistics, its mean over Europe and over the neighbours, load-forecast shape, heat stress, weekend. The cross-hour layer reads every day-D input (`mixer_inputs: all`) | 17.40 | 18.71 | 20.82 | 14.23 |
 | 3 | `c3_gat_hourmix_feat_jao24` | each Core zone's exposure to the flow-based constraints of D-1: 6 columns and a 0/1 "has a value" column | **17.10** | **17.80** | **19.30** | 14.19 |
-| 4 | `c3_gat_hourmix_feat_jao_e50` | run 2 plus the same exposure for day D itself. JAO publishes that domain at 10:30 local time on D-1, before the cutoff, but the table has no publication time per hour, so this run is conditional on on-time publication | 17.04 | 18.16 | 19.99 | 14.21 |
+| 4 (branch `experiments_constraints`) | `c3_gat_hourmix_feat_jao_e50` | run 2 plus the same exposure for day D itself. JAO publishes that domain at 10:30 local time on D-1, before the cutoff, but the table has no publication time per hour, so this run is conditional on on-time publication | 17.04 | 18.16 | 19.99 | 14.21 |
 
 Single seed, 45 zones, 50 epochs each. Core = the 12 Core zones (`core_zones` slice in the results files).
 
@@ -168,7 +151,7 @@ Result: the constraint exposure is the one addition that clearly helps. Run 3 is
 |---|---|---|---|---|
 | 1 | `c3_gat_hourmix_asof` (38 epochs, best 30) | 17.76 / 18.55 | `c3_gat_hourmix_asof_e50` (best 49) | 17.57 / 18.80 |
 | 2 | `c3_gat_hourmix_feat` (40 epochs, best 32) | 17.44 / 18.38 | `c3_gat_hourmix_feat_e50` (best 41) | 17.40 / 18.71 |
-| 4 | `c3_gat_hourmix_feat_jao` (32 epochs, best 24) | 17.25 / 18.01 | `c3_gat_hourmix_feat_jao_e50` (best 41) | 17.04 / 18.16 |
+| 4 (branch `experiments_constraints`) | `c3_gat_hourmix_feat_jao` (32 epochs, best 24) | 17.25 / 18.01 | `c3_gat_hourmix_feat_jao_e50` (best 41) | 17.04 / 18.16 |
 
 Training on lowered the validation error a little each time and raised the test error by 0.15 to 0.33. So run 3 did not win by training longer, and the test MAE of one run moves by about 0.3 with its stopping point: a step smaller than that cannot be told from noise.
 
@@ -316,55 +299,7 @@ For scale, on the same test period: weekly persistence 29.0, LEAR refitted month
 
 ### Constraint forms: on the links, as nodes, as folded links (not a checkpoint)
 
-Seven other ways to give the model the Core flow-based constraints, next to the six per-zone summaries of `c3_gat_hourmix_feat_jao24`. Each run starts from `c3_gat_hourmix_feat_e50` (no constraint input) and adds one form through the config key `constraints:` (`epgnn/data/constraints.py`, `epgnn/models/gat.py`); none of them also has the six summaries. Every form reads the domain of the same UTC hour one day earlier, published on D-2 and so known at the cutoff under any reading of the publication times. The source is `constraints_hourly` (built by `epgnn.pipeline` on branch `skl`): about 109 constraints per hour, from June 2022, with a PTDF towards each of the 12 Core zones. Zones outside the Core region and days before June 2022 get no constraint input.
-
-- **`form: links`.** Nine numbers on each existing link between two Core zones: for each direction of an exchange across it, how many constraints it loads (zone-to-zone PTDF of 0.05 or more), the smallest RAM/Fmax among them, their tightness and the room left in MW, plus a 0/1 column. `message: att` puts them in the GATv2 attention score, `message: pair` in pairwise messages.
-- **`form: nodes`.** Every constraint of the hour as a node with eight scale-free features (the set of `gat_constraints.py` on branch `skl`). In each block the constraints collect the zones' states weighted by zone-to-rest PTDF, then each Core zone attends over the constraints it loads. `cnode_l3` has three blocks instead of two.
-- **`form: meta`.** The two hops zone, constraint, zone folded into one: a link between every pair of Core zones (132) whose strength is summed over the constraints both load. `message: weight` uses that strength as a fixed weight; `att` and `pair` feed five numbers per link to an attention score or to pairwise messages.
-- **`control: scrambled`** feeds the real domain of a random other day. It was not run for these forms.
-
-Each run was fit once (50 epochs, `patience: 50`, seed 0) and then fine-tuned every month as in the previous subsection (`<name>_rolling`). `c3_gat_hourmix_feat_rolling` is the no-constraints model fine-tuned the same way.
-
-```bash
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_cnode.yaml           # one form, fit once
-python -m epgnn.run configs/experiments/c3_gat_hourmix_feat_cnode_rolling.yaml   # the same, fine-tuned; needs runs/c3_gat_hourmix_feat_cnode/model.pt
-```
-
-MAE in EUR/MWh on all zones. Differences are in test MAE against the no-constraints model under the same scheme, with a 95% interval from a paired bootstrap over calendar weeks. Negative is better.
-
-| Config (`c3_gat_hourmix_feat_...`) | Constraint input | Parameters | Fit once: val / test MAE | Test difference to none | Fine-tuned (`..._rolling`): val / test MAE | Test difference to none |
-|---|---|---|---|---|---|---|
-| `e50` | none | 120,193 | 17.40 / 18.71 |  | 17.14 / 16.92 |  |
-| `jao24` | six summaries per Core zone (the best model) | 121,089 | 17.10 / 17.80 | -0.91 [-1.16, -0.66] | 17.04 / 16.82 | -0.10 [-0.18, -0.01] |
-| `clink_att` | link numbers in the attention score | 121,345 | 17.21 / 17.97 | -0.74 [-1.01, -0.49] | 17.06 / 16.87 | -0.06 [-0.13, +0.02] |
-| `clink_pair` | link numbers in the message | 129,281 | 17.33 / 18.16 | -0.55 [-0.72, -0.39] | 17.08 / 16.76 | -0.17 [-0.25, -0.08] |
-| `cnode` | constraint nodes, two blocks | 147,201 | 17.22 / 17.97 | -0.74 [-0.96, -0.51] | 17.10 / 16.85 | -0.07 [-0.15, +0.01] |
-| `cnode_l3` | constraint nodes, three blocks | 185,313 | 17.29 / 18.08 | -0.63 [-0.84, -0.41] | 17.05 / 16.85 | -0.07 [-0.17, +0.05] |
-| `cmeta_weight` | folded links, fixed weights | 136,577 | 17.19 / 17.88 | -0.83 [-1.06, -0.61] | 17.03 / 16.84 | -0.08 [-0.15, 0.00] |
-| `cmeta_att` | folded links in the attention score | 137,345 | 17.17 / 18.13 | -0.58 [-0.79, -0.39] | 17.07 / 16.94 | +0.02 [-0.07, +0.10] |
-| `cmeta_pair` | folded links in the message | 145,665 | 17.48 / 18.26 | -0.45 [-0.65, -0.25] | 17.19 / 16.86 | -0.06 [-0.14, +0.02] |
-
-The same on the price difference across the 21 links that join two Core zones:
-
-| Config | Fit once: Core-border spread MAE | Difference to none | Fine-tuned: Core-border spread MAE | Difference to none |
-|---|---|---|---|---|
-| `e50` | 12.34 |  | 11.81 |  |
-| `jao24` | 12.34 | 0.00 [-0.14, +0.12] | 11.82 | +0.01 [-0.06, +0.08] |
-| `clink_att` | 12.34 | 0.00 [-0.09, +0.10] | 11.77 | -0.04 [-0.10, +0.01] |
-| `clink_pair` | 12.25 | -0.09 [-0.18, 0.00] | 11.78 | -0.03 [-0.10, +0.03] |
-| `cnode` | 12.19 | -0.15 [-0.26, -0.04] | 11.64 | -0.17 [-0.24, -0.11] |
-| `cnode_l3` | 12.03 | -0.31 [-0.42, -0.20] | 11.63 | -0.18 [-0.24, -0.11] |
-| `cmeta_weight` | 12.16 | -0.18 [-0.29, -0.08] | 11.74 | -0.07 [-0.14, 0.00] |
-| `cmeta_att` | 12.12 | -0.22 [-0.34, -0.09] | 11.65 | -0.16 [-0.23, -0.09] |
-| `cmeta_pair` | 12.18 | -0.16 [-0.29, -0.03] | 11.61 | -0.20 [-0.28, -0.12] |
-
-Result: every form helps a model that is fit once, none beats the six summaries, and monthly fine-tuning absorbs almost all of the gain.
-
-- **Fit once.** The seven forms are 0.45 to 0.83 below no constraints and the six summaries 0.91. Folded links with fixed weights and constraint nodes with two blocks are level with the summaries inside their intervals; the other five are 0.17 to 0.46 behind. A third block does not help.
-- **Fine-tuned.** The nine runs span 16.76 to 16.94. `clink_pair` is lowest, but it is not separable from the summaries (-0.06 [-0.15, +0.01]) and is no better on validation. Fine-tuning lowers the no-constraints model by 1.79 and the summaries model by 0.98: the two gains overlap.
-- **Where the fit-once gain sits.** On the Core zones the six summaries lower the error by 4 to 6 between 09:00 and 16:00 Brussels time and raise it by up to 1.5 at night. Four fifths of the gain comes from June 2025 and April to September 2026. It is 3.77 in the hours when the 12 Core prices are within 10 EUR/MWh of each other and 0.65 when they are more than 100 apart. Zones with no constraint data gain too (0.67 on average). Fine-tuned, the summaries move no hour of the day by more than 0.5.
-- **Core-border spreads.** The one difference that survives fine-tuning: constraint nodes and folded links in attention or in the message are 0.16 to 0.20 below no constraints, with intervals clear of zero. The six summaries and the link numbers are not. Four fit-once variants of the summaries model (two seeds, one or eight heads) span 12.30 to 12.38 on this metric; a forecast of no price difference would score 13.18.
-- **How far to trust it.** One seed per run, 18 runs and several ways of slicing the same test period, no scrambled control. The fit-once gains are large against the 0.1 between seeds and the 0.3 a run moves with its stopping point; the fine-tuned differences are not. On Sophie-An's interconnector GAT, fine-tuned every two months, Arsen finds no gain from the six summaries or from constraint nodes either (branch `experiments/gat-adaptation-results`).
+Moved to branch `experiments_constraints`, with their code (`epgnn/data/constraints.py` and the `constraints:` option of `epgnn/models/gat.py`), the constraint tables, configs and results. `main` keeps only what the best model uses: the six per-zone summaries of the constraints of D-1 (`jao_*_lag24` in `zone_features_hourly`). On that branch, seven other ways to give `c3_gat_hourmix_feat_e50` the Core flow-based constraints of the day before (`constraints_hourly`): numbers on the links between Core zones, every constraint as a node, or links folded through the constraints. Fit once they lowered the test MAE by 0.45 to 0.83, against 0.91 for the six summaries. Fine-tuned every month, the nine runs spanned 16.76 to 16.94 and none was separable from the summaries (16.82). The one gain that survived fine-tuning was on the spreads across the 21 links between Core zones, where constraint nodes and folded links in the attention or the message were 0.16 to 0.20 below no constraints. Constraint nodes in a heterogeneous graph, tried earlier as checkpoint 4b (2026-11-25), scored 20.6 on test, worse than checkpoint 3.
 
 ### Wind and solar forecasts as inputs (not a checkpoint)
 
@@ -391,7 +326,7 @@ Fit once (seed 0, 50 epochs, `patience: 50`):
 | `jao24_ws24` | `jao24` + the forecast of the same hour one day earlier | 17.10 | 17.31 | 18.62 | 14.11 |
 | `ws` | `e50` + the forecast of the delivery hour | 14.55 | 16.30 | 17.56 | 13.15 |
 | `jao24_ws` | `jao24` + the forecast of the delivery hour | 14.53 | **15.37** | 16.04 | 12.98 |
-| `cnode_ws` | constraint nodes (`cnode`) + the forecast of the delivery hour | 14.52 | 16.47 | 17.98 | 13.45 |
+| `cnode_ws` (branch `experiments_constraints`) | constraint nodes (`cnode`) + the forecast of the delivery hour | 14.52 | 16.47 | 17.98 | 13.45 |
 
 Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-tuning):
 
@@ -403,7 +338,7 @@ Fine-tuned every month (`<name>_rolling`, as in the subsection on monthly fine-t
 | `jao24_ws24_rolling` | `jao24_ws24` fine-tuned | 16.94 | 16.65 | 17.65 | 13.55 |
 | `ws_rolling` | `ws` fine-tuned | 14.31 | 14.25 | 14.57 | 12.33 |
 | `jao24_ws_rolling` | `jao24_ws` fine-tuned | 14.30 | 14.15 | 14.54 | 12.34 |
-| `cnode_ws_rolling` | `cnode_ws` fine-tuned | 14.29 | **14.12** | 14.41 | 12.33 |
+| `cnode_ws_rolling` (branch `experiments_constraints`) | `cnode_ws` fine-tuned | 14.29 | **14.12** | 14.41 | 12.33 |
 
 Differences in test MAE, with a 95% interval from a paired bootstrap over calendar weeks. Negative is better.
 
@@ -544,10 +479,8 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 |---|---|---|---|
 | `zone_edges_hourly` | v1.0 | per (from, to, hour): physical flow + lags, JAO `maxbex` / scheduled flow, `split`; 180 directed interconnectors | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 | `zone_features_hourly` | v1.4 | per (zone, hour): the 27 columns of `zone_nodes_hourly` (unchanged, same rows) plus 70 engineered columns: cutoff-safe weather (`*_asof`), yesterday's price statistics, load-forecast shape, heat stress, each Core zone's exposure to the flow-based constraints (`jao_*`), from v1.1 the day-ahead wind and solar forecasts as shares of the load forecast (`ws_*`; publication time unverified for the same-day columns), from v1.2 the generation capacity that is out as announced by the cutoff (`outage_*`), and from v1.3 the morning weather forecast (`gfs_*`: ten zones in v1.3, all 45 zones in v1.4) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
-| `constraints_hourly` | v1.0 | per (constraint, hour): Core flow-based constraints with margins and PTDFs, 6,322 constraints, Jun 2022 – Oct 2026 | [datasets/constraints_hourly_v1.0.md](datasets/constraints_hourly_v1.0.md) |
-| `constraint_catalog` | v1.0 | one row per Core constraint | [datasets/constraint_catalog_v1.0.md](datasets/constraint_catalog_v1.0.md) |
 
-`zone_edges_hourly` is Sophie-An's zone-edge table. The other three come from her feature pipeline (`epgnn.pipeline` on branch `skl`). The two constraint tables are pinned at the versions that branch pins. `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2; their code is on branch `experiments_outages`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. `constraints_hourly` is read only by the constraint-form experiments (`epgnn/data/constraints.py`); `constraint_catalog` is pinned but not read here. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
+`zone_edges_hourly` is Sophie-An's zone-edge table and `zone_features_hourly` comes from her feature pipeline (`epgnn.pipeline` on branch `skl`). `zone_features_hourly` is at v1.4 here: her v1.0 with every column unchanged, plus twelve wind and solar columns (v1.1, `epgnn/data/windsolar.py`, appended by `scripts/datasets/add_windsolar_to_zone_features.py`) nine generation-outage columns (v1.2; their code is on branch `experiments_outages`) and nine morning-weather columns (`epgnn/data/gfs.py`, written by `scripts/datasets/add_gfs_to_zone_features.py`: for ten zones in v1.3, rebuilt for all 45 zones in v1.4); branch `skl` still pins v1.0. The raw tables `entsoe_wind_solar_forecast` and `morning_weather_gfs` are pinned here too, because those scripts and the tests read them. The models read every zone column from `zone_features_hourly` (`epgnn/data/tables.py`: the 27 base columns of `zone_nodes_hourly` through `nodes()`, the others through `engineered()`) and the interconnector list from `zone_edges_hourly`. The constraint tables of her pipeline (`constraints_hourly`, `constraint_catalog`) are pinned on branch `experiments_constraints`, which reads them. The split is defined once in [configs/splits.json](configs/splits.json) (read by `epgnn/splits.py`); tables are kept whole and filtered by date, there are no per-split files.
 
 **Other datasets in the bucket, not pinned.** The sources and intermediate tables stay in `gs://cs224w-epgnn-datasets` but are not pulled by default. Pull one explicitly with `scripts/datasets/datasets.py pull NAME@VERSION` (add `--pin` to put it in the manifest so `dataset_path` and the build scripts can use it); `status` lists them.
 
@@ -561,7 +494,9 @@ so bumping a version in the manifest is the only change needed. `dataset_path` r
 | `morning_weather_gfs` | v1.1 | Arsen's build (his scripts on branch `experiments/gat-adaptation-results`, run for every zone): the NOAA GFS forecast of the run that starts at 00:00 UTC on D-1, per zone and hour, for all 45 zones (v1.0: ten zones, DE_LU, FR, ES, NL, PL, DK_1, EE, LV, LT, IE_SEM), May 2021 – Sep 2026: temperature, wind speed, radiation, and a wind and a solar estimate as fractions of capacity. Its doc is `README.txt` in the bucket folder; only the table and that file are pinned here |
 | `zone_nodes_hourly` | v1.0 | Sophie-An's base zone table, per (zone, hour): day-ahead price (target), price lags, load forecast, weather (+ lags), net import, JAO Core summaries, `split`; 45 zones, Jan 2016 – Sep 2026. Its 27 columns are part of `zone_features_hourly`, unchanged and in the same rows, so the code reads them from there; its doc, [datasets/zone_nodes_hourly_v1.0.md](datasets/zone_nodes_hourly_v1.0.md), describes them |
 | `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
-| `jao_cnec_hourly` | v1.0 | JAO physical constraints per hour with RAM, Fmax and PTDF per zone (constraint nodes), May 2015 – Oct 2026; built from Arsen's raw bundle by [scripts/datasets/build_jao_cnec_hourly.py](scripts/datasets/build_jao_cnec_hourly.py) |
+| `constraints_hourly` | v1.0 | per (constraint, hour): Core flow-based constraints with margins and PTDFs, 6,322 constraints, Jun 2022 – Oct 2026; from Sophie-An's pipeline, pinned on branch `experiments_constraints` |
+| `constraint_catalog` | v1.0 | one row per Core constraint; from the same pipeline, pinned on branch `experiments_constraints` |
+| `jao_cnec_hourly` | v1.0 | JAO physical constraints per hour with RAM, Fmax and PTDF per zone (constraint nodes), May 2015 – Oct 2026; built from Arsen's raw bundle (the build script is on branch `experiments_constraints`) |
 | `agg_zones_hourly` | v1.0 | our own join of prices + load + weather per (zone, hour), 44 zones; built by `scripts/datasets/build_agg_zones_hourly.py` (cross-check for `zone_nodes_hourly`) |
 | `agg_zone_edges_hourly` | v1.0 | our own flows per (zone_from, zone_to, hour), 174 directed pairs; built by `scripts/datasets/build_agg_zone_edges_hourly.py` (cross-check for `zone_edges_hourly`) |
 

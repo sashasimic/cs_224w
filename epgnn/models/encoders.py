@@ -1,7 +1,6 @@
-"""The GRU history encoder, shared by gat (checkpoint 3) and hetero (checkpoint 4b).
+"""The GRU history encoder of gat (checkpoint 3).
 
 HistoryGRU(n_in, hidden) : (batch, window, n_in) -> (batch, hidden)
-Separate instances are used for zone nodes and constraint nodes; the class is the same.
 """
 import torch
 from torch import nn

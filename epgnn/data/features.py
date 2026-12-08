@@ -19,8 +19,6 @@ OWN = ["price_lag24", "price_lag168", "load_fc",
 # (the dataset doc treats them as a stand-in for a weather forecast). Anything that passes information
 # between the hours of day D (the cross-hour layer in models/gat.py) may read only these columns.
 KNOWN_AT_CUTOFF = ["price_lag24", "price_lag168", "load_fc", "net_import_lag48"] + CALENDAR
-# JAO Core summaries (zone-level); null outside Core, see the zone_nodes_hourly doc.
-JAO_SUMMARIES = ["n_presolved", "min_ram_ratio", "in_core"]
 # Same-hour weather: observed, so only allowed as the "perfect forecast" ablation.
 WEATHER_PERFECT = ["temp_pw", "temp_anom", "wind_cf", "low_wind", "solar_cf"]
 # History columns a GRU may see for hours up to the cutoff (realised values are fine in the past).
@@ -46,9 +44,9 @@ LOAD_SHAPE = ["load_fc_lag168", "load_fc_wk_change", "load_fc_ramp", "load_fc_da
 ENGINEERED = PRICE_CONTEXT + LOAD_SHAPE + ["heat_stress", "is_weekend"]
 # Exposure of a Core zone to the flow-based constraints: how many load it and how tight they are. NaN
 # outside Core and before June 2022, hence the has: column in the feature sets. The _lag24 versions
-# describe the domain of D-1 and are known at the cutoff. The plain versions describe the domain of day D:
-# JAO publishes it at 10:30 local time on D-1 (see EDGE_CAPACITY), an auction input, not a result, but
-# without a publication time per hour, so a run that uses them is conditional on on-time publication.
+# describe the domain of D-1 and are known at the cutoff; they are the constraint inputs of the best model.
+# The plain versions (the domain of day D) are columns of the table but no model on this branch reads them;
+# the runs that did are on branch experiments_constraints.
 JAO_EXPOSURE = ["jao_n_exposed", "jao_min_ram_exposed", "jao_tightness",
                 "jao_amr_share_exposed", "jao_min_ram_grid_exposed", "jao_tightness_grid"]
 JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
@@ -77,22 +75,18 @@ GFS_HAS = [HAS + "gfs_wind_cf"]                                            # 1 w
 LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
                  "nb_price_lag24"] + JAO_EXPOSURE_LAG24 + WINDSOLAR_LAG24
 # Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
-# observed after the cutoff. The day-D JAO exposure is in the list on the condition stated above.
-# The day-D wind and solar forecast is in the list on the same kind of condition (see WINDSOLAR).
-ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + JAO_EXPOSURE
-                        + [HAS + JAO_EXPOSURE_LAG24[0], HAS + JAO_EXPOSURE[0]]
+# observed after the cutoff. The day-D wind and solar forecast is in the list on the same kind of condition (see WINDSOLAR).
+ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
                         + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + WINDSOLAR + WINDSOLAR_HAS
                         + GFS + GFS_HAS)
 
 FEATURE_SETS: dict[str, list[str]] = {
     "calendar": CALENDAR,
     "own": OWN,
-    "own+jao": OWN + JAO_SUMMARIES,
     "own+weather_perfect": OWN + WEATHER_PERFECT,
     "own_asof": OWN_ASOF,
     "own_asof+engineered": OWN_ASOF + ENGINEERED,
     "own_asof+engineered+jao_lag24": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]],
-    "own_asof+engineered+jao_day": OWN_ASOF + ENGINEERED + JAO_EXPOSURE + [HAS + JAO_EXPOSURE[0]],
     # wind and solar forecasts, without and with the six constraint summaries of D-1; _day is conditional on
     # on-time publication, _lag24 is not
     "own_asof+engineered+ws_day": OWN_ASOF + ENGINEERED + WINDSOLAR + WINDSOLAR_HAS,
@@ -110,19 +104,11 @@ FEATURE_SETS: dict[str, list[str]] = {
 }
 
 # ---- edge columns of zone_edges_hourly --------------------------------------------------------------
-EDGE_FEATURES = ["flow_phys_lag48", "flow_phys_lag168", "flow_sched_lag24", "maxbex"]
 EDGE_OUTCOMES = ["flow_phys", "flow_sched"]
 # Link columns known at the cutoff for every hour of day D: flows observed two and seven days back, and the
-# exchange scheduled for the same hour of D-1 (a result of the D-2 auction). maxbex is not in this list, see
-# EDGE_CAPACITY.
+# exchange scheduled for the same hour of D-1 (a result of the D-2 auction). The link capacity (JAO's maxbex)
+# is a column of the table too; the runs that used it are on branch experiments_constraints.
 EDGE_KNOWN_AT_CUTOFF = ["flow_phys_lag48", "flow_phys_lag168", "flow_sched_lag24"]
-# Capacity of a link for the delivery hour itself (opt-in: edge_capacity in the gat config). maxbex is JAO's
-# maximum bilateral exchange, computed from the capacities handed to the auction and published at 10:30 local
-# time on D-1 (JAO Core Publication Tool handbook v2.2, section 5.6): an input of the auction, not a result,
-# 30 minutes (winter) to 90 minutes (summer) before the cutoff. It is kept apart from EDGE_KNOWN_AT_CUTOFF
-# because the table has no publication time per hour, so late or corrected publications cannot be ruled out:
-# results that use the day-D value are conditional on on-time publication. Core borders only, from June 2022.
-EDGE_CAPACITY = ["maxbex"]
 
 
 def day_d_columns(feature_set: str) -> list[str]:

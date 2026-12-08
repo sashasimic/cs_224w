@@ -1,4 +1,4 @@
-"""Training loop shared by the torch models (gru_mlp, gat, hetero).
+"""Training loop shared by the torch models (gru_mlp, gat).
 
 Data layout: a "day batch" holds every zone of B delivery days, so tensors are (B, Z, ...) and the spread
 term and the per-day graph (for the GNNs) can be formed inside the batch:
