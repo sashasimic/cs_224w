@@ -1,10 +1,10 @@
 """Arrays and tensors for the torch models. gru_mlp and gat prepare their data the same way, here.
 
-raw(split, cfg, zones)          the unscaled arrays of one split: samples, history windows, day-D inputs and
-                                their column names, base price, residual target and mask
-fit_scalers(raws)               z-score statistics from the fit splits only
-to_tensors(r, scalers, zones)   scaled, day-major tensors for epgnn.train.DayBatches
-to_prices(pred, r)              day-major model output back to prices in EUR/MWh, shaped like Samples.y
+arrays(s, cfg)                  the unscaled arrays of one split's samples: history windows, day-D inputs and
+                                their column names, base price, residual target and its mask (step 2, epgnn.prepare)
+fit_scaling(parts)              z-score statistics from the fit splits only (step 2, epgnn.prepare)
+to_tensors(a, scaling, zones)   scaled, day-major tensors for epgnn.training.loop.DayBatches (step 3)
+to_prices(pred, a)              day-major model output back to prices in EUR/MWh, shaped like Samples.y (step 3)
 spread_pairs(zones)             the interconnected zone pairs of the spread term of the loss
 
 Samples are zone-major (every day of the first zone, then the next zone). The torch models train on
@@ -23,9 +23,9 @@ from epgnn.data import scaling as SC
 from epgnn.data import tables
 
 
-def _day_major(s: S.Samples, arr: np.ndarray, zones: list[str]) -> np.ndarray:
-    """Samples are zone-major (zones x days); reshape to (days, zones, ...)."""
-    n_days = len(s) // len(zones)
+def _day_major(n: int, arr: np.ndarray, zones: list[str]) -> np.ndarray:
+    """Samples are zone-major (zones x days); reshape the arrays of n samples to (days, zones, ...)."""
+    n_days = n // len(zones)
     return arr.reshape(len(zones), n_days, *arr.shape[1:]).swapaxes(0, 1)
 
 
@@ -37,35 +37,39 @@ def base_price(s: S.Samples) -> np.ndarray:
     return np.where(np.isnan(base), 0.0, base).astype("float32")
 
 
-def raw(split: str, cfg: dict, zones: list[str]) -> dict:
-    """Unscaled arrays of a split: samples, history, day inputs (and their column names), base price, target, mask.
+def arrays(s: S.Samples, cfg: dict) -> dict:
+    """Unscaled arrays of a split's samples: history windows, day-D inputs and their column names, base price,
+    residual target and its mask ("tmask": the sample mask where the target is finite).
     Reads the config keys feature_set ("own") and history_window (168)."""
-    s = S.build(split, zones)
     base = base_price(s)
     target = SC.residual_target(s.y, base)
-    mask = s.mask & np.isfinite(target)
+    tmask = s.mask & np.isfinite(target)
     cols = F.day_d_columns(cfg.get("feature_set", "own"))
-    return {"s": s, "base": base, "mask": mask, "target": np.where(mask, target, 0.0).astype("float32"),
+    return {"base": base, "tmask": tmask, "target": np.where(tmask, target, 0.0).astype("float32"),
             "hist": S.history(s, F.HISTORY, cfg.get("history_window", 168)), "xday": S.day_inputs(s, cols),
-            "xday_cols": list(cols)}
+            "xday_cols": np.array(cols)}
 
 
-def fit_scalers(raws: list[dict]) -> dict:
-    """Z-score statistics over all fit splits (train rows only, never val/test)."""
-    return {k: SC.ZScaler().fit(np.concatenate([r[k] for r in raws])) for k in ("hist", "xday")}
+def fit_scaling(parts: list[dict]) -> dict:
+    """Z-score statistics of the history and the day-D inputs over the fit splits only (never val/test)."""
+    out = {}
+    for k in ("hist", "xday"):
+        z = SC.ZScaler().fit(np.concatenate([a[k] for a in parts]))
+        out[f"{k}_mean"], out[f"{k}_std"] = z.mean, z.std
+    return out
 
 
-def to_tensors(r: dict, scalers: dict, zones: list[str]) -> dict:
-    """Scaled, day-major tensors for epgnn.train.DayBatches. A missing value becomes 0 after scaling."""
-    t = {"hist": scalers["hist"].transform(r["hist"]), "xday": scalers["xday"].transform(r["xday"]),
-         "target": r["target"], "mask": r["mask"]}
-    return {k: torch.as_tensor(_day_major(r["s"], v, zones)) for k, v in t.items()}
+def to_tensors(a: dict, scaling: dict, zones: list[str]) -> dict:
+    """Scaled, day-major tensors of a prepared split for DayBatches. A missing value becomes 0 after scaling."""
+    t = {k: SC.ZScaler.from_stats(scaling[f"{k}_mean"], scaling[f"{k}_std"]).transform(a[k]) for k in ("hist", "xday")}
+    t["target"], t["mask"] = a["target"], a["tmask"]
+    return {k: torch.as_tensor(_day_major(len(a["zone"]), v, zones)) for k, v in t.items()}
 
 
-def to_prices(pred: np.ndarray, r: dict) -> np.ndarray:
-    """Model output for the days of split `r`, (days, zones, H) residual target, as prices (n, H) in zone-major order."""
-    pred = pred.swapaxes(0, 1).reshape(len(r["s"]), S.H)
-    return SC.residual_to_price(pred, r["base"]).astype("float32")
+def to_prices(pred: np.ndarray, a: dict) -> np.ndarray:
+    """Model output for the days of prepared split `a`, (days, zones, H) residual target, as prices (n, H) in zone-major order."""
+    pred = pred.swapaxes(0, 1).reshape(len(a["zone"]), S.H)
+    return SC.residual_to_price(pred, a["base"]).astype("float32")
 
 
 def spread_pairs(zones: list[str]) -> torch.Tensor:

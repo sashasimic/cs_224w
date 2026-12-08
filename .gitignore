@@ -6,6 +6,7 @@
 
 # Course lecture notes (course material, not for redistribution)
 /lectures/
+/reports/
 
 # OS
 .DS_Store
@@ -20,6 +21,7 @@ venv/
 
 # Experiment outputs
 runs/
+/prepared
 checkpoints/
 *.ckpt
 *.pt

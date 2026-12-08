@@ -49,7 +49,7 @@ from epgnn.data import graph as G
 from epgnn.data import tables
 from epgnn.data import tensors as TS
 from epgnn.evaluation import metrics
-from epgnn.models import persistence
+from epgnn import prepare as P
 from epgnn.models.encoders import HistoryGRU
 from epgnn.training import loop as T
 from epgnn.training import rolling as R
@@ -161,24 +161,37 @@ def _mixer_columns(cfg: dict, xday_cols: list[str]) -> list[int]:
     return [i for i, c in enumerate(xday_cols) if c in readable]
 
 
-def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, np.ndarray]:
+# ---- step 2 (epgnn.prepare): what the model reads, per split, and the input scaling ----
+PREPARE_FAMILY = "torch"
+PREPARE_KEYS = ("feature_set", "history_window")
+
+
+def prepare(cfg: dict, s) -> dict[str, np.ndarray]:
+    return TS.arrays(s, cfg)
+
+
+def prepare_scaling(fit_parts: list[dict]) -> dict[str, np.ndarray]:
+    return TS.fit_scaling(fit_parts)
+
+
+# ---- step 3 (epgnn.run): fit (or load weights), forecast, and fine-tune every month if the config says so ----
+def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
     torch.manual_seed(cfg.get("seed", 0))
     zones = cfg.get("zones") or tables.zones()
+    fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
+    parts = data["splits"]
 
-    fit_raw = {sp: TS.raw(sp, cfg, zones) for sp in fit_splits}
-    ev_raw = {sp: TS.raw(sp, cfg, zones) for sp in eval_splits}
-    scalers = TS.fit_scalers(list(fit_raw.values()))
-    tens = {sp: TS.to_tensors(r, scalers, zones) for sp, r in {**fit_raw, **ev_raw}.items()}
-    for r in (*fit_raw.values(), *ev_raw.values()):                # the unscaled copies are not needed any more
-        r.pop("hist", None)
-        r.pop("xday", None)
+    tens = {sp: TS.to_tensors(a, data["scaling"], zones) for sp, a in parts.items()}
+    for a in parts.values():                                       # the unscaled copies are not needed any more
+        a.pop("hist", None)
+        a.pop("xday", None)
     train_t = {k: torch.cat([tens[sp][k] for sp in fit_splits]) for k in tens[fit_splits[0]]}
 
     extra: dict = {"spread_pairs": TS.spread_pairs(zones)}
     zz, graph_info = _graph(cfg, zones)
     if zz is not None:
         extra["zz"] = zz
-    mix_cols = _mixer_columns(cfg, fit_raw[fit_splits[0]]["xday_cols"])
+    mix_cols = _mixer_columns(cfg, [str(c) for c in parts[fit_splits[0]]["xday_cols"]])
 
     graph = cfg.get("graph", "interconnects")
     model = ZoneGAT(n_hist=train_t["hist"].shape[-1], n_day=train_t["xday"].shape[-1], hidden=cfg.get("hidden", 64),
@@ -201,29 +214,29 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
                 mixer_columns=len(mix_cols), heads=cfg.get("heads", 4), layers=cfg.get("layers", 2))
     run.info = info  # type: ignore[attr-defined]
 
-    out = {sp: TS.to_prices(T.predict(model, T.DayBatches(tens[sp], bd, shuffle=False), extra, cfg.get("device")), r)
-           for sp, r in ev_raw.items()}
+    out = {sp: TS.to_prices(T.predict(model, T.DayBatches(tens[sp], bd, shuffle=False), extra, cfg.get("device")), parts[sp])
+           for sp in eval_splits}
     if init_from:                       # the loaded model must forecast what the run it comes from forecast
         info["init_check"] = {}
         for sp, yhat in out.items():
             f = T.run_dir(init_from) / f"pred_{sp}.npy"
             if f.exists():
-                m = ev_raw[sp]["s"].mask
+                m = parts[sp]["mask"]
                 info["init_check"][sp] = float(np.abs(np.load(f)[m] - yhat[m]).max())
                 print(f"  {sp}: largest difference from the forecasts of {init_from}: {info['init_check'][sp]:.4f} EUR/MWh", flush=True)
     roll_cfg = R.config(cfg)
     if roll_cfg is not None:
-        out = _rolled(model, cfg, roll_cfg, fit_splits, eval_splits, {**fit_raw, **ev_raw}, tens, out, extra, bd, info)
+        out = _rolled(model, cfg, roll_cfg, fit_splits, eval_splits, parts, tens, out, extra, bd, info)
     return out
 
 
-def _rolled(model: nn.Module, cfg: dict, r: dict, fit_splits: list[str], eval_splits: list[str], raws: dict[str, dict],
+def _rolled(model: nn.Module, cfg: dict, r: dict, fit_splits: list[str], eval_splits: list[str], parts: dict[str, dict],
             tens: dict[str, dict], static: dict[str, np.ndarray], extra: dict, bd: int, info: dict) -> dict[str, np.ndarray]:
     """Monthly fine-tuning over the eval splits (epgnn.training.rolling). Returns the rolling forecasts per split;
     the forecasts of the initial fit are saved as pred_<split>_static.npy and scored in info["static_metrics"]."""
     def split_days(sp: str) -> list[str]:          # the day order of the split's day-major tensors
-        s = raws[sp]["s"]
-        return [str(d) for d in s.day[:len(s) // tens[sp]["hist"].shape[1]]]
+        day = parts[sp]["day"]
+        return [str(d) for d in day[:len(day) // tens[sp]["hist"].shape[1]]]
     order = sorted(dict.fromkeys(fit_splits + eval_splits), key=lambda sp: split_days(sp)[0])
     days = [d for sp in order for d in split_days(sp)]
     if any(a >= b for a, b in zip(days, days[1:])):
@@ -236,14 +249,14 @@ def _rolled(model: nn.Module, cfg: dict, r: dict, fit_splits: list[str], eval_sp
         raise ValueError("rolling needs eval splits that start after the last fit day")
     all_t = {k: torch.cat([tens[sp][k] for sp in order]) for k in tens[order[0]]}
     pred, log = R.roll(model, all_t, days, eval_idx, last_fit, r, cfg, extra, bd)
-    out = {sp: TS.to_prices(pred[where[sp]], raws[sp]) for sp in eval_splits}
+    out = {sp: TS.to_prices(pred[where[sp]], parts[sp]) for sp in eval_splits}
     info["rolling"] = {**r, "months": log}
     info["static_metrics"] = {}
     rdir = T.run_dir(cfg.get("name", "gat"))
     rdir.mkdir(parents=True, exist_ok=True)
     for sp, yhat in static.items():
         np.save(rdir / f"pred_{sp}_static.npy", yhat)
-        info["static_metrics"][sp] = metrics.score(raws[sp]["s"], yhat, persistence.predict(raws[sp]["s"]))
+        info["static_metrics"][sp] = metrics.score(P.samples(parts[sp]), yhat, parts[sp]["lag168"])
         print(f"  static {sp}: mae={info['static_metrics'][sp]['all']['mae']:.2f}", flush=True)
     torch.save(model.state_dict(), rdir / "model_rolled.pt")
     return out

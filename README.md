@@ -53,7 +53,8 @@ cs_224w/
 │   ├── datasets.json            # which dataset version this commit uses, with checksums
 │   └── experiments/             # one YAML per run on main (the 13 runs in the table above)
 ├── epgnn/                       # the Python package ("electricity price GNN")
-│   ├── run.py                   # entry point: python -m epgnn.run configs/experiments/<run>.yaml
+│   ├── prepare.py               # step 2: python -m epgnn.prepare <config>, the arrays a run reads, into prepared/
+│   ├── run.py                   # step 3: python -m epgnn.run <config>, fit, forecast and score
 │   ├── paths.py                 # dataset_path(): finds datasets/<name>_<version>.<ext> from the manifest
 │   ├── data/                    # every model reads its data through here
 │   │   ├── tables.py            #   loads the pinned tables
@@ -63,7 +64,7 @@ cs_224w/
 │   │   ├── scaling.py           #   target as a change from last week (asinh); z-scores fit on training days only
 │   │   ├── graph.py             #   the zone graph over the interconnectors, and its shuffled control
 │   │   └── tensors.py           #   arrays and tensors for the torch models
-│   ├── models/                  # one module per model family, each with run(cfg, fit_splits, eval_splits)
+│   ├── models/                  # one module per model family, each with prepare() (step 2) and run(cfg, data) (step 3)
 │   │   ├── persistence.py       #   weekly persistence
 │   │   ├── xgb.py               #   XGBoost per zone, with or without neighbours' features
 │   │   ├── gru_mlp.py           #   GRU + MLP per zone, no graph
@@ -77,7 +78,7 @@ cs_224w/
 │       └── metrics.py           #   MAE, RMSE, MAE relative to persistence, spread MAE and F1, per slice; one scorer for every run
 ├── results/                     # one JSON per run: metrics by split and slice, config, data versions, git commit
 ├── datasets/                    # the dataset docs (schema, cleaning, caveats); the data files land here on pull
-├── tests/                       # pytest: no input from after the cutoff, graph controls, fine-tuning schedule
+├── tests/                       # pytest: no input from after the cutoff, graph controls, fine-tuning schedule, prepared data
 └── scripts/                     # run by hand; no model code
     ├── datasets.py              #   pull / status / push / clean for the versioned datasets in the bucket
     ├── audit_destroy_future.py  #   leak audit: overwrite everything after the cutoff with junk, count changed inputs
@@ -89,6 +90,7 @@ cs_224w/
 | Folder | Created by | Contents | In git |
 |---|---|---|---|
 | `datasets/` | `scripts/datasets.py pull` | data files named `<dataset>_<version>.parquet`, each next to its doc `<dataset>_<version>.md` | docs only |
+| `prepared/<name>/` | `python -m epgnn.prepare`, or `epgnn.run` when missing | `<split>.npz` per split (the samples and the model's inputs), `scaling.npz` (torch models), `meta.json` (what it was built from); see [Reproducing a run](#reproducing-a-run) | no |
 | `runs/<run>/` | `python -m epgnn.run` | `pred_val.npy`, `pred_test.npy`: the forecasts, shape (zones × days, 25), one row per zone and day in sorted zone order. Also `model.pt` for the torch models (GRU + MLP, GAT, ZoneGAT): the weights of the best validation epoch | no |
 | | fine-tuned runs only | `model_rolled.pt` (the weights after the last monthly update) and `pred_<split>_static.npy` (the forecasts before any update) | no |
 | `results/` | `python -m epgnn.run` | `<run>.json`: metrics by split and slice, the full config, the dataset versions and the git commit | yes |
@@ -127,12 +129,24 @@ Both tables come from Sophie-An's feature pipeline (branch `skl`); the `ws_*`, `
 
 ## Reproducing a run
 
+A run takes three steps:
+
+```bash
+scripts/datasets.py pull                                                # 1. load: the pinned tables, into datasets/ (see above)
+python -m epgnn.prepare configs/experiments/zonegat_seed0_fit.yaml      # 2. prepare: the arrays the run reads, into prepared/
+python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # 3. run: fit, forecast, score -> runs/ and results/
+```
+
+Step 3 does step 2 itself when the prepared data is missing, so step 2 can be skipped. For example:
+
 ```bash
 python -m epgnn.run configs/experiments/baseline_persistence.yaml       # a quick check that the data is in place
 python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # ZoneGAT, fit once (50 epochs) -> runs/zonegat_seed0_fit/model.pt
 python -m epgnn.run configs/experiments/zonegat_seed0_finetuned.yaml    # monthly fine-tuning; needs runs/zonegat_seed0_fit/model.pt
 pytest tests/
 ```
+
+**Prepared data.** Step 2 builds the (zone, delivery day) samples of every split the run uses, the model's inputs for them, and for the torch models the input scaling fitted on the training days. It saves them in `prepared/<name>/`. The name is built from what decides those arrays: the model family, the config keys listed in the model's `PREPARE_KEYS` (feature set and history length; for XGBoost, feature set and neighbours), the zones, the fit splits, the split dates, the checksums of the pinned datasets and the code that builds the arrays. Runs that agree on all of these share a folder: the 13 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name. Changing any of the inputs, or pinning another dataset version, gives a new name, so step 3 prepares again instead of reading arrays built from something else. Old folders are kept; delete `prepared/` at any time. The logic is in `describe` and `load` in [epgnn/prepare.py](epgnn/prepare.py).
 
 Each run writes `results/<run>.json` and `runs/<run>/`. The torch models run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
 

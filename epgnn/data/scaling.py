@@ -28,6 +28,13 @@ class ZScaler:
         self.mean: np.ndarray | None = None
         self.std: np.ndarray | None = None
 
+    @classmethod
+    def from_stats(cls, mean: np.ndarray, std: np.ndarray) -> "ZScaler":
+        """A scaler from saved statistics (epgnn.prepare keeps them in prepared/<name>/scaling.npz)."""
+        z = cls()
+        z.mean, z.std = mean, std
+        return z
+
     def fit(self, x: np.ndarray) -> "ZScaler":
         flat = x.reshape(-1, x.shape[-1])
         self.mean = np.nanmean(flat, axis=0)

@@ -1,6 +1,10 @@
-"""Run one experiment from a YAML config and write its results.
+"""Step 3 of 3: run one experiment from a YAML config and write its results.
 
     python -m epgnn.run configs/experiments/baseline_persistence.yaml
+
+The steps: 1. scripts/datasets.py pull (the tables), 2. python -m epgnn.prepare <config> (the arrays the model
+reads, kept in prepared/), 3. this module (fit, forecast, score). It loads the prepared data and prepares it
+first when it is missing or out of date (epgnn.prepare).
 
 Config:
   name          run id (defaults to the file stem)
@@ -11,7 +15,7 @@ Config:
   ...           model-specific keys, see the model module docstrings
 
 Output: results/<name>.json with metrics per eval split and slice, the config, the pinned dataset
-versions and the git commit, plus runs/<name>/pred_<split>.npy with the predictions.
+versions, the prepared data it read and the git commit, plus runs/<name>/pred_<split>.npy with the predictions.
 """
 import importlib
 import json
@@ -23,9 +27,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from epgnn import prepare as P
 from epgnn.evaluation import metrics
-from epgnn.data import samples as S
-from epgnn.models import persistence
 from epgnn.paths import ROOT, manifest
 
 # Config options whose code left main with their runs: {key: (value that means off, branch that has the code)}.
@@ -56,19 +59,20 @@ def main(path: str) -> dict:
     name = cfg.get("name") or Path(path).stem
     cfg["name"] = name
     model = importlib.import_module(f"epgnn.models.{cfg['model']}")
-    preds = model.run(cfg, cfg.get("fit_splits", []), cfg["eval_splits"])
+    data = P.load(cfg)                                     # step 2: prepared data, built first if missing
+    preds = model.run(cfg, data)
 
     out_dir = ROOT / "runs" / name
     out_dir.mkdir(parents=True, exist_ok=True)
     results = {}
     for split, yhat in preds.items():
-        s = S.build(split, cfg.get("zones"))
-        results[split] = metrics.score(s, yhat, persistence.predict(s))
+        a = data["splits"][split]
+        results[split] = metrics.score(P.samples(a), yhat, a["lag168"])     # lag168 = the persistence forecast
         np.save(out_dir / f"pred_{split}.npy", yhat)
 
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
     record = {"name": name, "config": cfg, "metrics": results, "info": getattr(model.run, "info", {}),
-              "datasets": {k: v["version"] for k, v in manifest()["datasets"].items()},
+              "datasets": {k: v["version"] for k, v in manifest()["datasets"].items()}, "prepared": data["folder"].name,
               "git": commit, "ran_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     res = ROOT / "results" / f"{name}.json"
     res.parent.mkdir(exist_ok=True)

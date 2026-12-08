@@ -4,9 +4,15 @@ import numpy as np
 from epgnn.data import samples as S
 
 
-def predict(s: S.Samples) -> np.ndarray:
-    return S.day_inputs(s, ["price_lag168"])[:, :, 0]
+# ---- step 2 (epgnn.prepare): nothing beyond the samples, which already hold the price one week earlier ----
+PREPARE_FAMILY = "persistence"
+PREPARE_KEYS: tuple[str, ...] = ()
 
 
-def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, np.ndarray]:
-    return {split: predict(S.build(split, cfg.get("zones"))) for split in eval_splits}
+def prepare(cfg: dict, s: S.Samples) -> dict[str, np.ndarray]:
+    return {}
+
+
+# ---- step 3 (epgnn.run) ----
+def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
+    return {split: data["splits"][split]["lag168"] for split in cfg["eval_splits"]}

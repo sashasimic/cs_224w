@@ -11,9 +11,10 @@ Per sample (zone, delivery day D):
            base_t = price one week earlier (falls back to one day earlier, then 0, when missing)
 Prices are recovered as sinh(r_t + asinh(base_t)) * 50. Loss: masked L1 + spread term (epgnn.training.loss).
 
-Data is prepared as day batches (B days x all zones) by epgnn.data.tensors, the same preparation as gat.
-Inputs are z-scored with statistics from the fit splits; NaN (missing value or non-existent slot) becomes 0
-after scaling.
+Data is prepared once by epgnn.prepare (step 2) with prepare() and prepare_scaling() below, the same
+preparation as gat: history windows and day-D inputs per sample, z-scored with statistics from the fit splits;
+NaN (missing value or non-existent slot) becomes 0 after scaling. run() (step 3) turns them into day batches
+(B days x all zones).
 
 Config keys: feature_set ("own"), history_window (168), hidden (64), mlp_hidden (128), dropout (0.1),
 fit_splits, eval_splits, epochs, lr, patience, batch_days (16), spread_weight, seed, zones.
@@ -48,18 +49,31 @@ class GRUMLP(nn.Module):
         return self.head(torch.cat([hh, xday], dim=-1)).squeeze(-1)             # (B, Z, H)
 
 
-def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, np.ndarray]:
+# ---- step 2 (epgnn.prepare): what this model reads, per split, and the input scaling ----
+PREPARE_FAMILY = "torch"
+PREPARE_KEYS = ("feature_set", "history_window")
+
+
+def prepare(cfg: dict, s) -> dict[str, np.ndarray]:
+    return TS.arrays(s, cfg)
+
+
+def prepare_scaling(fit_parts: list[dict]) -> dict[str, np.ndarray]:
+    return TS.fit_scaling(fit_parts)
+
+
+# ---- step 3 (epgnn.run): fit and forecast ----
+def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
     torch.manual_seed(cfg.get("seed", 0))
     zones = cfg.get("zones") or tables.zones()
     extra = {"spread_pairs": TS.spread_pairs(zones)}
+    fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
+    parts = data["splits"]
 
-    # training data: fit splits concatenated along the day axis; scalers fitted on them only
-    fit_raw = [TS.raw(sp, cfg, zones) for sp in fit_splits]
-    scalers = TS.fit_scalers(fit_raw)
-    parts = [TS.to_tensors(r, scalers, zones) for r in fit_raw]
-    train_t = {k: torch.cat([p[k] for p in parts]) for k in parts[0]}
-    ev_raw = {sp: TS.raw(sp, cfg, zones) for sp in eval_splits}
-    ev_t = {sp: TS.to_tensors(r, scalers, zones) for sp, r in ev_raw.items()}
+    # training data: fit splits concatenated along the day axis, scaled with the statistics of step 2
+    fit_t = [TS.to_tensors(parts[sp], data["scaling"], zones) for sp in fit_splits]
+    train_t = {k: torch.cat([p[k] for p in fit_t]) for k in fit_t[0]}
+    ev_t = {sp: TS.to_tensors(parts[sp], data["scaling"], zones) for sp in eval_splits}
 
     model = GRUMLP(n_hist=train_t["hist"].shape[-1], n_day=train_t["xday"].shape[-1],
                    hidden=cfg.get("hidden", 64), mlp_hidden=cfg.get("mlp_hidden", 128), dropout=cfg.get("dropout", 0.1))
@@ -70,5 +84,5 @@ def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, n
     info["n_params"] = sum(p.numel() for p in model.parameters())
     run.info = info  # type: ignore[attr-defined]
 
-    return {sp: TS.to_prices(T.predict(model, T.DayBatches(ev_t[sp], bd, shuffle=False), extra, cfg.get("device")), r)
-            for sp, r in ev_raw.items()}
+    return {sp: TS.to_prices(T.predict(model, T.DayBatches(ev_t[sp], bd, shuffle=False), extra, cfg.get("device")), parts[sp])
+            for sp in eval_splits}

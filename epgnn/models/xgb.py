@@ -50,6 +50,7 @@ from epgnn.data import features as F
 from epgnn.data import samples as S
 from epgnn.data import scaling as SC
 from epgnn.data import tables
+from epgnn import prepare as P
 
 # L1 objective (reg:absoluteerror) matches the MAE we report; "hist" is the fast tree builder.
 DEFAULT_PARAMS = {"max_depth": 6, "n_estimators": 600, "learning_rate": 0.05, "subsample": 0.8,
@@ -110,21 +111,29 @@ def _flatten(s: S.Samples, x: np.ndarray, kind: str) -> tuple[np.ndarray, np.nda
     return X, t[ok], lag[ok], np.repeat(s.zone, S.H).reshape(len(s), S.H)[ok]
 
 
-def run(cfg: dict, fit_splits: list[str], eval_splits: list[str]) -> dict[str, np.ndarray]:
-    """Fit on `fit_splits`, predict every split in `eval_splits`. Returns {split: prices (n_samples, H)}."""
-    base, nb = _columns(cfg)
+# ---- step 2 (epgnn.prepare): the per-hour inputs of every sample ----
+PREPARE_FAMILY = "xgb"
+PREPARE_KEYS = ("feature_set", "neighbours")
+
+
+def prepare(cfg: dict, s: S.Samples) -> dict[str, np.ndarray]:
+    return {"x": _inputs(s, *_columns(cfg))}
+
+
+# ---- step 3 (epgnn.run): fit and forecast ----
+def run(cfg: dict, data: dict) -> dict[str, np.ndarray]:
+    """Fit on the fit splits, predict every eval split. Returns {split: prices (n_samples, H)}."""
+    fit_splits, eval_splits = cfg["fit_splits"], cfg["eval_splits"]
     kind = cfg.get("target", "asinh")
     params = {**DEFAULT_PARAMS, **cfg.get("params", {})}
-    zones = cfg.get("zones")
+    parts = data["splits"]
 
     # ---- training rows: all fit splits concatenated (e.g. pretrain + train) --------------------------
-    fit = [S.build(sp, zones) for sp in fit_splits]
-    fit_x = [_inputs(s, base, nb) for s in fit]
-    Xtr, ytr, _, ztr = map(np.concatenate, zip(*[_flatten(s, x, kind) for s, x in zip(fit, fit_x)]))
+    Xtr, ytr, _, ztr = map(np.concatenate, zip(*[_flatten(P.samples(parts[sp]), parts[sp]["x"], kind) for sp in fit_splits]))
 
-    # ---- evaluation samples and inputs, built once and reused for prediction --------------------------
-    ev = {sp: S.build(sp, zones) for sp in eval_splits}
-    ev_x = {sp: _inputs(s, base, nb) for sp, s in ev.items()}
+    # ---- evaluation samples and inputs -----------------------------------------------------------------
+    ev = {sp: P.samples(parts[sp]) for sp in eval_splits}
+    ev_x = {sp: parts[sp]["x"] for sp in eval_splits}
 
     # ---- early stopping on the validation split, when it is evaluated (model selection, not test) ----
     val: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None   # (X, target, zone per row)
