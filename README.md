@@ -124,7 +124,7 @@ Each run trains its model on the training splits, forecasts the validation and t
 - `runs/<run>/`: the forecasts, and for the neural networks the weights (see [Detailed code structure](#detailed-code-structure));
 - `results/<run>.json`: the scores for each split and for parts of it (summer, the Core zones, ...), the config, the dataset versions and the git commit. The [Results](#results) table below is read from these files.
 
-The neural networks run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
+A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
 
 The saved forecasts and weights of the 13 runs on `main` can be downloaded instead of training:
 
