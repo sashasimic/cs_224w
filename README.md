@@ -4,7 +4,7 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 
 ## The project in short
 
-**Task.** At 10:00 UTC on day D-1, before the day-ahead auction closes at noon, forecast the 24 hourly prices of day D for 45 European bidding zones. Every input must be known at that cutoff.
+**Task.** At 10:00 UTC on day D-1, before the day-ahead auction closes at noon, forecast the 24 hourly prices of day D for 45 European bidding zones (the price areas of the market, mostly whole countries). Every input must be known at that cutoff.
 
 **Graph.** One node per bidding zone, and one edge per physical interconnector: 180 directed links. Each node carries the zone's last week of history and its inputs for every hour of day D (see [Inputs](#inputs)).
 
@@ -15,27 +15,27 @@ A graph neural network for European day-ahead electricity prices. Stanford CS224
 - **1. Pre-processing: node features.** A GRU reads each zone's last 168 hours. Joined with that hour's inputs for day D, this gives every zone a node embedding for every delivery hour. A bidirectional GRU then runs across the 25 delivery-hour slots of day D (25 so that the day of the autumn clock change fits), so each hour also sees the rest of the day.
 - **2. Message passing.** Two GATv2 layers, with 4 heads, pass messages over the interconnectors, on one graph per delivery hour. A batch of days is one large graph made of all its hour snapshots, as in PyG's graph mini-batching.
 - **3. Post-processing.** An MLP predicts each node's price as a change from the same hour last week (in asinh units, which squeeze price spikes and keep negative prices).
-- **Loss.** Masked L1 plus a term on the price differences between linked zones (the spreads), with weight 0.5.
+- **Loss.** The L1 error over the hours that have a price, plus 0.5 times the L1 error of the price differences between linked zones (the spreads).
 - **Training.** Adam at a learning rate of 1e-3, batches of 16 days, hidden size 64, dropout 0.1, 50 epochs, keeping the weights of the best validation epoch. The model is fit once on 2016-01-01 to 2024-03-31. Then, over validation and test, it is trained a little further before each calendar month (fine-tuned) on the 730 days before it: 8 passes at a learning rate of 1e-4.
 
-**Split** ([configs/splits.json](configs/splits.json)), by delivery day: pretrain 2016-01-01 – 2022-06-08, train 2022-06-09 – 2024-03-31, validation 2024-04-01 – 2025-03-31, test 2025-04-01 – 2026-09-30.
+**Split** ([configs/splits.json](configs/splits.json)), by delivery day: pretrain 2016-01-01 – 2022-06-08, train 2022-06-09 – 2024-03-31, validation 2024-04-01 – 2025-03-31, test 2025-04-01 – 2026-09-30. The models train on pretrain and train together.
 
 ### Inputs
 
 Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgnn/data/features.py), and the tests in `tests/` check the cutoff rule.
 
-**History** (the GRU of stage 1): the last 168 hours up to the cutoff of 8 columns: the price 24 and 168 hours earlier, the load forecast, the net import, the temperature and its anomaly, and the wind and solar capacity factors.
+**History**, read by the GRU of stage 1: 8 columns over the last 168 hours (one week) up to the cutoff: the price 24 and 168 hours earlier, the load forecast, the net import, the temperature and its difference from normal, and the wind and solar capacity factors (output as a share of installed capacity).
 
-**Inputs for each hour of day D** (ZoneGAT reads 50; the baselines read the 11 "own" columns marked ○):
+**Inputs for each hour of day D** (ZoneGAT reads all 50; the baselines read only the 11 marked ○):
 
 | Group | Columns | What they are |
 |---|---|---|
 | Prices | 10 | the price one day ○ and one week ○ earlier, the change on last week, yesterday's mean, minimum, maximum and standard deviation, the Europe-wide average price and the zone's gap to it, the neighbours' average price |
 | Load forecast | 5 | the day-ahead load forecast for the hour ○, last week's, the change on last week, the hourly ramp, the hour's level within the day |
 | Weather already observed | 5 | temperature, temperature anomaly, wind and solar: the last observation before the cutoff (24 or 48 hours back); heat stress. The baselines use the same weather 24 hours back ○, which for the afternoon hours is observed after the cutoff |
-| Transmission constraints (JAO, Core zones) | 7 | exposure to the previous day's flow-based constraints: how many constraints the zone loads, their smallest remaining margin and how scarce the margins are (each with and without the minimum-margin rule), and how often that rule lifted them; a flag for the zones that have this data |
-| Wind and solar forecast (ENTSO-E) | 8 | the day-ahead forecast for the same hour of D-1: solar and wind shares of the load, the load left for other generation, its change on last week, the same share for the neighbours and for all of Europe; two flags for the zones that publish it |
-| Morning weather forecast (NOAA GFS) | 10 | the forecast of the run starting at 00:00 UTC on D-1, for the delivery hour: temperature, wind and solar capacity factors, the same shares as above computed from them; a flag for the zones that have it |
+| Transmission constraints (JAO, Core zones) | 7 | the grid limits the operators of the Core region set for the previous day (flow-based constraints): how many of them the zone's trades affect, and five measures of how close those lines were to their limit; a flag for the zones that have this data |
+| Wind and solar forecast (ENTSO-E) | 8 | the day-ahead forecast for the same hour of D-1: expected solar and wind output as shares of the load, the load left for other power plants, the change of the wind and solar share on last week, and that share for the neighbours and for all of Europe; two flags for the zones that publish it |
+| Morning weather forecast (NOAA GFS) | 10 | the weather forecast made at midnight UTC on D-1, for the delivery hour: temperature, wind and solar capacity factors, and the same shares as above computed from them; a flag for the zones that have it |
 | Flows | 1 | net import two days earlier ○ |
 | Calendar | 4 | hour ○, weekday ○, month ○, weekend |
 
@@ -84,12 +84,12 @@ scripts/datasets.py pull                       # the two datasets configs/datase
 scripts/datasets.py status                     # what is local, what configs/datasets.json pins, what the bucket holds
 ```
 
-`pull` checks every download against the MD5 checksum in [configs/datasets.json](configs/datasets.json) and skips files already on disk. Every commit pins its data versions, so checking out a branch and running `pull` gets the data that branch was built on.
+`pull` checks every download against the checksum in [configs/datasets.json](configs/datasets.json) and skips files already on disk. Every commit records the dataset versions it uses, so checking out a branch and running `pull` gets the data that branch was built on.
 
 | Dataset (pinned on `main`) | Contents | Doc |
 |---|---|---|
 | `zone_features_hourly` v1.4 | per (zone, hour), 45 zones, Jan 2016 – Sep 2026: price (the target), price lags, load forecast, weather and its lags, plus engineered columns: weather known at the cutoff, yesterday's price statistics, load-forecast shape, heat stress, Core zones' exposure to the flow-based constraints (`jao_*`), wind and solar forecasts (`ws_*`), outages (`outage_*`, unused on main), GFS morning weather (`gfs_*`) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
-| `zone_edges_hourly` v1.0 | per (from zone, to zone, hour): physical flow and its lags, JAO `maxbex` and scheduled flow; 180 directed interconnectors. The model takes its list of links from here | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
+| `zone_edges_hourly` v1.0 | per (from zone, to zone, hour): the physical power flow and its lags, the maximum trading capacity (JAO `maxbex`) and the scheduled flow; 180 directed interconnectors. The model takes its list of links from here | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 
 Both tables come from the project's feature pipeline, built from public data: ENTSO-E (day-ahead prices, load forecasts, cross-border flows, wind and solar forecasts), JAO (the Core flow-based constraints), PECD/ERA5 weather, and the NOAA GFS weather forecast. The `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches.
 
@@ -106,7 +106,7 @@ This builds, for every split the run uses:
 
 It saves them in `prepared/<name>/`: one `<split>.npz` per split, `scaling.npz`, and `meta.json`, which records what the arrays were built from.
 
-**When the prepared data is reused.** The folder name is built from everything the arrays depend on: the model family, the input settings of the config (the keys in the model's `PREPARE_KEYS`: feature set and history length, or for XGBoost feature set and neighbours), the zones, the training splits, the split dates, the checksums of the datasets and the code that builds the arrays.
+**When the prepared data is reused.** The folder name is built from everything the arrays depend on: the model family, the config's input settings (feature set and history length; for XGBoost, feature set and neighbours), the zones, the training splits, the split dates, the checksums of the datasets and the code that builds the arrays.
 - Runs that agree on all of these share a folder: the 13 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name.
 - Changing any of them, for example a longer history or a new dataset version, gives a new name, so the data is prepared again instead of reading old arrays.
 - Old folders are kept; delete `prepared/` at any time. The logic is in `describe` and `load` in [epgnn/prepare.py](epgnn/prepare.py).
@@ -120,9 +120,9 @@ python -m epgnn.run configs/experiments/zonegat_seed0_finetuned.yaml    # monthl
 pytest tests/                                                           # the tests
 ```
 
-Each run trains its model on the fit splits, forecasts the validation and test splits, and scores the forecasts. It writes:
+Each run trains its model on the training splits, forecasts the validation and test splits, and scores the forecasts. It writes:
 - `runs/<run>/`: the forecasts, and for the neural networks the weights (see [Detailed code structure](#detailed-code-structure));
-- `results/<run>.json`: the scores of every split and slice, the config, the dataset versions and the git commit. The [Results](#results) table below is read from these files.
+- `results/<run>.json`: the scores for each split and for parts of it (summer, the Core zones, ...), the config, the dataset versions and the git commit. The [Results](#results) table below is read from these files.
 
 The neural networks run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
 
@@ -136,22 +136,22 @@ tar -xf datasets/model_runs_v1.5.tar           # run in the repo root: restores 
 ### Rules that keep every run comparable and free of leakage
 
 - **Same samples, same score.** `epgnn/data/samples.py` builds the (zone, delivery day) samples for every model. `epgnn/evaluation/metrics.py` scores every run on exactly those hours, against weekly persistence.
-- **One cutoff rule.** `epgnn/data/features.py` lists the columns day D may see; models ask for a feature set by name. History windows end at 10:00 UTC on D-1. The hour mixer of stage 1, which passes information between the hours of day D, reads only columns known at the cutoff. `tests/test_no_peek.py`, `tests/test_engineered_inputs.py` and `tests/test_weather_inputs.py` check that nothing from after the cutoff reaches the inputs. `scripts/audit_destroy_future.py` overwrites everything after the cutoff with junk and counts the inputs that change.
-- **The 25-hour day.** On the day of the autumn clock change, some 24-hour-lag columns of `zone_features_hourly` would read day D's own first hour. `samples.day_inputs` replaces those values, so no model sees them. Code that reads the table directly should apply the same rule.
+- **One cutoff rule.** `epgnn/data/features.py` lists the columns day D may see; models ask for a feature set by name. History windows end at 10:00 UTC on D-1. The bidirectional GRU of stage 1, which passes information between the hours of day D, reads only columns known at the cutoff. `tests/test_no_peek.py`, `tests/test_engineered_inputs.py` and `tests/test_weather_inputs.py` check that nothing from after the cutoff reaches the inputs. `scripts/audit_destroy_future.py` overwrites everything after the cutoff with junk and counts the inputs that change.
+- **The 25-hour day.** On the day the clocks go back, day D has 25 hours, and for its last hour "24 hours earlier" falls on day D itself: for the price, that would be one of the prices we predict. `samples.day_inputs` uses the hour before instead, so no model sees it. Code that reads the table directly should apply the same rule.
 
 ## Results
 
-Errors are in EUR/MWh over all 45 zones. "Relative" is the MAE divided by the MAE of weekly persistence on the same hours. "Spread MAE" is the error on the price difference between two linked zones.
+MAE is the mean absolute error in EUR/MWh, over all 45 zones. "Relative" is the MAE divided by the MAE of weekly persistence on the same hours: below 1 is better than repeating last week's prices. "Spread MAE" is the error on the price difference between two linked zones.
 
 | Run | Model | Val MAE | Test MAE | Test relative | Test spread MAE |
 |---|---|---|---|---|---|
 | `baseline_persistence` | price of the same hour one week earlier | 30.15 | 29.01 | 1.00 | 19.72 |
-| `baseline_xgb_zone` | XGBoost per zone, own features | 20.69 | 21.24 | 0.73 | 17.78 |
-| `baseline_xgb_neighbours` | XGBoost per zone, plus neighbours' features | 20.36 | 21.03 | 0.73 | 17.49 |
+| `baseline_xgb_zone` | XGBoost per zone, the zone's own inputs | 20.69 | 21.24 | 0.73 | 17.78 |
+| `baseline_xgb_neighbours` | XGBoost per zone, plus the neighbours' average inputs | 20.36 | 21.03 | 0.73 | 17.49 |
 | `baseline_gru_mlp` | GRU + MLP per zone, no graph | 20.03 | 20.40 | 0.70 | 15.06 |
-| `baseline_gat` | GRU + cross-hour GRU + GATv2, basic inputs | 17.43 | 19.00 | 0.65 | 14.35 |
-| `baseline_gat_links_off` | control: `baseline_gat`, each zone attends only to itself | 17.91 | 18.65 | 0.64 | 14.23 |
-| `baseline_gat_links_shuffled` | control: `baseline_gat`, links rewired at random | 17.91 | 18.66 | 0.64 | 14.29 |
+| `baseline_gat` | ZoneGAT's network with the baselines' 11 inputs | 17.43 | 19.00 | 0.65 | 14.35 |
+| `baseline_gat_links_off` | control: `baseline_gat` with the links switched off (each zone attends only to itself) | 17.91 | 18.65 | 0.64 | 14.23 |
+| `baseline_gat_links_shuffled` | control: `baseline_gat` with the links rewired at random | 17.91 | 18.66 | 0.64 | 14.29 |
 | `zonegat_seed{0,1,2}_fit` | ZoneGAT, fit once (seeds 0 / 1 / 2) | 15.29 / 15.25 / 15.24 | 15.37 / 15.67 / 15.44 | 0.53 | 13.27 |
 | `zonegat_seed{0,1,2}_finetuned` | ZoneGAT, fine-tuned every month | 15.04 / 15.12 / 15.08 | **14.52 / 14.59 / 14.59** | 0.50 | 12.67 |
 
@@ -178,41 +178,47 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 ```
 cs_224w/
 ├── configs/
-│   ├── splits.json              # the chronological split by delivery day
-│   ├── datasets.json            # which dataset version this commit uses, with checksums
-│   └── experiments/             # one YAML per run on main (the 13 runs in the results table)
-├── epgnn/                       # the Python package ("electricity price GNN")
-│   ├── prepare.py               # step 2: python -m epgnn.prepare <config>, the arrays a run reads, into prepared/
-│   ├── run.py                   # step 3: python -m epgnn.run <config>, fit, forecast and score
-│   ├── data/                    # every model reads its data through here
-│   │   ├── paths.py             #   dataset_path(): finds datasets/<name>_<version>.<ext> from the manifest
-│   │   ├── tables.py            #   loads zone_features_hourly and the interconnector list of zone_edges_hourly
-│   │   ├── splits.py            #   reads configs/splits.json
-│   │   ├── features.py          #   named feature sets, and the cutoff rule: which columns day D may see
-│   │   ├── samples.py           #   (zone, delivery day) samples: 168 h of history up to the cutoff, day-D inputs, 25 target slots + mask
-│   │   ├── scaling.py           #   target as a change from last week (asinh); z-scores fit on training days only
-│   │   ├── graph.py             #   the zone graph over the interconnectors, and its shuffled control
-│   │   └── tensors.py           #   arrays and tensors for the two neural networks
-│   ├── models/                  # one file per model, each with prepare() (step 2) and run(cfg, data) (step 3)
-│   │   ├── persistence.py       #   weekly persistence
-│   │   ├── xgb.py               #   XGBoost per zone, with or without neighbours' features
-│   │   ├── gru_mlp.py           #   GRU + MLP per zone, no graph
-│   │   ├── gat.py               #   ZoneGAT (the docstring describes the architecture and every config key)
-│   │   └── encoders.py          #   the GRU history encoder of gru_mlp and gat
+│   ├── splits.json               # the dates of the train, validation and test splits
+│   ├── datasets.json             # which version of each dataset to download, with checksums
+│   └── experiments/              # one config file per run: which model, which inputs, which settings
+├── epgnn/                        # the Python package ("electricity price GNN")
+│   ├── prepare.py                # step 2: builds the model's inputs for a config and saves them in prepared/
+│   ├── run.py                    # step 3: trains the config's model, forecasts, scores, saves runs/ and results/
+│   ├── data/                     # everything about the data; no model reads a data file directly
+│   │   ├── paths.py              #   finds the downloaded file of each dataset version
+│   │   ├── tables.py             #   loads the zone table and the list of interconnectors
+│   │   ├── splits.py             #   reads the split dates
+│   │   ├── features.py           #   the named input sets, and the cutoff rule: which inputs a forecast may use
+│   │   ├── samples.py            #   one sample per zone and day: the prices to predict, the inputs, the last week
+│   │   ├── scaling.py            #   the target (change from last week's price) and the input scaling
+│   │   ├── graph.py              #   the zone graph over the interconnectors, and its shuffled control
+│   │   └── tensors.py            #   turns the samples into tensors for the two neural networks
+│   ├── models/                   # one file per model; each has prepare() (step 2) and run() (step 3)
+│   │   ├── persistence.py        #   baseline: last week's price
+│   │   ├── xgb.py                #   baseline: XGBoost per zone, with or without the neighbours' inputs
+│   │   ├── gru_mlp.py            #   baseline: GRU + MLP per zone, no graph
+│   │   ├── gat.py                #   ZoneGAT, the GNN (its docstring explains the model and every setting)
+│   │   └── encoders.py           #   the GRU that sums up each zone's last week (used by gru_mlp and gat)
 │   ├── training/
-│   │   ├── loss.py              #   masked L1 + spread term
-│   │   ├── loop.py              #   batches of days, early stopping, saves the weights
-│   │   └── rolling.py           #   monthly fine-tuning over the evaluation period
+│   │   ├── loss.py               #   the loss: L1 error, plus the error on price differences between linked zones
+│   │   ├── loop.py               #   the training loop: batches of days, early stopping, saving the best weights
+│   │   └── rolling.py            #   monthly fine-tuning over the validation and test periods
 │   └── evaluation/
-│       └── metrics.py           #   MAE, RMSE, MAE relative to persistence, spread MAE and F1, per slice; one scorer for every run
-├── results/                     # one JSON per run: metrics by split and slice, config, data versions, git commit
-├── datasets/                    # the dataset docs (schema, cleaning, caveats); the data files land here on pull
-├── docs/                        # zonegat.svg, the model diagram in this README
-├── tests/                       # pytest: no input from after the cutoff, graph controls, fine-tuning schedule, prepared data
-└── scripts/                     # run by hand; no model code
-    ├── datasets.py              #   pull / status / push / clean for the versioned datasets in the bucket
-    ├── audit_destroy_future.py  #   leak audit: overwrite everything after the cutoff with junk, count changed inputs
-    └── audit_price_fills.py     #   leak audit: where the gap-filled price lags come from
+│       └── metrics.py            #   the scores (MAE, RMSE, relative to persistence, spread errors), same for every run
+├── results/                      # one JSON file of scores per run
+├── datasets/                     # the dataset documentation; the downloaded data files go here too
+├── docs/                         # zonegat.svg, the model diagram in this README
+├── tests/                        # automatic checks, run with pytest
+│   ├── test_no_peek.py           #   no input comes from after the forecast cutoff
+│   ├── test_engineered_inputs.py #   the engineered inputs respect the cutoff too
+│   ├── test_weather_inputs.py    #   so do the wind, solar and weather forecast inputs
+│   ├── test_graph_controls.py    #   the shuffled and links-off graphs work as intended
+│   ├── test_rolling.py           #   fine-tuning never trains on the month it forecasts
+│   └── test_prepare.py           #   prepared data equals a fresh build and is reused only when up to date
+└── scripts/                      # tools run by hand
+    ├── datasets.py               #   download (pull) and upload (push) the datasets in the bucket
+    ├── audit_destroy_future.py   #   leak check: replace everything after the cutoff with junk, count what changes
+    └── audit_price_fills.py      #   leak check: where the filled-in missing prices come from
 ```
 
 ### Data and output folders
@@ -223,10 +229,10 @@ cs_224w/
 | `prepared/<name>/` | `python -m epgnn.prepare`, or `epgnn.run` when missing | `<split>.npz` per split (the samples and the model's inputs), `scaling.npz` (neural networks), `meta.json` (what it was built from); see [Step 2](#step-2-prepare-the-data) | no |
 | `runs/<run>/` | `python -m epgnn.run` | `pred_val.npy`, `pred_test.npy`: the forecasts, shape (zones × days, 25), one row per zone and day in sorted zone order. Also `model.pt` for the neural networks (GRU + MLP, GAT, ZoneGAT): the weights of the best validation epoch | no |
 | | fine-tuned runs only | `model_rolled.pt` (the weights after the last monthly update) and `pred_<split>_static.npy` (the forecasts before any update) | no |
-| `results/` | `python -m epgnn.run` | `<run>.json`: metrics by split and slice, the full config, the dataset versions and the git commit | yes |
+| `results/` | `python -m epgnn.run` | `<run>.json`: the scores for each split and for parts of it, the full config, the dataset versions and the git commit | yes |
 | `staging/` | a team member, by hand, before uploading a new dataset version | the data files and doc of that version, waiting for `scripts/datasets.py push` (see the team section at the end) | no |
 
-**Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of all 13 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see below).
+**Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of all 13 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see Step 3).
 
 <details>
 <summary>For the team: pushing a new dataset version, giving access</summary>
