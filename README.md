@@ -54,7 +54,7 @@ Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgn
 | `prepared/` | Step 2 saves the prepared model inputs here, so that later runs can reuse them. Not in git. |
 | `runs/` | Step 3 saves each run's forecasts and trained weights here. Not in git. |
 
-The full file list is at the end: [Code structure](#code-structure).
+The full file list is at the end: [Detailed code structure](#detailed-code-structure).
 
 ## Environment and data access
 
@@ -88,7 +88,7 @@ scripts/datasets.py status                     # what is local, what configs/dat
 | `zone_features_hourly` v1.4 | per (zone, hour), 45 zones, Jan 2016 – Sep 2026: price (the target), price lags, load forecast, weather and its lags, plus engineered columns: weather known at the cutoff, yesterday's price statistics, load-forecast shape, heat stress, Core zones' exposure to the flow-based constraints (`jao_*`), wind and solar forecasts (`ws_*`), outages (`outage_*`, unused on main), GFS morning weather (`gfs_*`) | [datasets/zone_features_hourly_v1.4.md](datasets/zone_features_hourly_v1.4.md) |
 | `zone_edges_hourly` v1.0 | per (from zone, to zone, hour): physical flow and its lags, JAO `maxbex` and scheduled flow; 180 directed interconnectors. The model takes its list of links from here | [datasets/zone_edges_hourly_v1.0.md](datasets/zone_edges_hourly_v1.0.md) |
 
-Both tables come from the project's feature pipeline; the `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches. The raw sources are listed at the end.
+Both tables come from the project's feature pipeline, built from public data: ENTSO-E (day-ahead prices, load forecasts, cross-border flows, wind and solar forecasts), JAO (the Core flow-based constraints), PECD/ERA5 weather, and the NOAA GFS weather forecast. The `ws_*`, `outage_*` and `gfs_*` columns were added on the experiment branches.
 
 ### Step 2: Prepare the data
 
@@ -118,7 +118,7 @@ pytest tests/                                                           # the te
 ```
 
 Each run trains its model on the fit splits, forecasts the validation and test splits, and scores the forecasts. It writes:
-- `runs/<run>/`: the forecasts, and for the neural networks the weights (see [Code structure](#code-structure));
+- `runs/<run>/`: the forecasts, and for the neural networks the weights (see [Detailed code structure](#detailed-code-structure));
 - `results/<run>.json`: the scores of every split and slice, the config, the dataset versions and the git commit. The [Results](#results) table below is read from these files.
 
 The neural networks run on CPU. A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
@@ -156,21 +156,21 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 
 ## Experiments on other branches
 
-`main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report.
+`main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
 
-| Branch | What was tried | Result (test MAE) |
-|---|---|---|
-| `experiments_misc_explorations` | The first GAT on the interconnector graph; zone positional encodings and cyclic time; lagged flows as link features and pairwise messages, with shuffled controls; then, one step at a time, weather known at the cutoff, engineered features and the six summaries of the previous day's constraints (`jao24`) | 19.9 for the first GAT, 20.3 with positional encodings. Link features and pairwise messages: 18.5 each, with shuffled controls at 18.3 and 18.7. Steps from `baseline_gat` (19.00): 18.80, 18.71, then 17.80 with the constraint summaries (16.82 fine-tuned) |
-| `experiments_constraints` | JAO Core flow-based constraints wired in seven ways: as numbers on links, as constraint nodes (heterogeneous graph) and as links folded through constraints. Also each link's capacity (`maxbex`) | Fit once, all seven help (0.45–0.83), but less than the summaries (0.91). Fine-tuned: 16.76–16.94 against 16.82, so none can be told apart. Only constraint nodes and folded links keep a gain on the spread error between Core zones (0.16–0.20). Capacity gives no gain over a random-day control |
-| `experiments_windsolar` | ENTSO-E day-ahead wind and solar forecasts as inputs: the forecast made one day earlier (known at the cutoff) or the forecast for the delivery hour. Includes the code that builds the `ws_*` and `gfs_*` columns and the check of publication times | Made one day earlier: -0.28 fine-tuned (16.92 → 16.64) without the constraint summaries. For the delivery hour: -2.7 (16.82 → 14.15). Only 10 of 45 zones publish that forecast by the cutoff, so -2.7 is an upper bound |
-| `experiments_outages` | Generation capacity out of service, as announced by the cutoff (every version of every ENTSO-E outage record) | No gain when fine-tuned (-0.04 to -0.01) |
-| `experiments_gfs10` | NOAA GFS morning weather forecast for 10 zones (the first build) | 16.82 → 15.58 fine-tuned |
-| `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries | Fine-tuned with 2 passes: 16.65, 14.89 and 14.97, against 14.64 for the full model |
-| `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs | No change helped. 1 or 8 heads: about +0.27. Per-zone output heads: +0.13 to +0.36 (they overfit). The structure variants were all within 0.07 of 14.64 fine-tuned; the market-wide node lowered the spread error by 0.11 |
-| `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each | Mean over seeds: 14.73 with 2 passes and 14.60 with 4, against 14.57 with the 8 used on `main` |
-| `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days | 9.82 against their 10.14–10.23 (9.97 with links off). On our test period, retraining every 30 days gives 17.41 against 17.80 fit once |
+| Branch | What was tried |
+|---|---|
+| `experiments_misc_explorations` | The first GAT on the interconnector graph; zone positional encodings and cyclic time; lagged flows as link features and pairwise messages, with shuffled controls; then, one step at a time, weather known at the cutoff, engineered features and the six summaries of the previous day's constraints (`jao24`) |
+| `experiments_constraints` | JAO Core flow-based constraints wired in seven ways: as numbers on links, as constraint nodes (heterogeneous graph) and as links folded through constraints. Also each link's capacity (`maxbex`) |
+| `experiments_windsolar` | ENTSO-E day-ahead wind and solar forecasts as inputs: the forecast made one day earlier (known at the cutoff) or the forecast for the delivery hour. Includes the code that builds the `ws_*` and `gfs_*` columns and the check of publication times |
+| `experiments_outages` | Generation capacity out of service, as announced by the cutoff (every version of every ENTSO-E outage record) |
+| `experiments_gfs10` | NOAA GFS morning weather forecast for 10 zones (the first build) |
+| `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries |
+| `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs |
+| `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
+| `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
 
-## Code structure
+## Detailed code structure
 
 ```
 cs_224w/
@@ -211,7 +211,7 @@ cs_224w/
     └── audit_price_fills.py     #   leak audit: where the gap-filled price lags come from
 ```
 
-Folders created when you run things:
+### Generated folders
 
 | Folder | Created by | Contents | In git |
 |---|---|---|---|
@@ -223,62 +223,6 @@ Folders created when you run things:
 | `staging/` | you, by hand | files waiting for `scripts/datasets.py push` (team only, see the end) | no |
 
 **Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of all 13 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see below).
-
-<details>
-<summary>Run names: the names on <code>main</code> and the old names that branches and the bucket backup use</summary>
-
-On 7 Dec 2026 the runs on `main` were renamed by their role. Each result file keeps its old name in `renamed_from`.
-
-| Name on `main` | Old name |
-|---|---|
-| `baseline_persistence` | `c1_persistence` |
-| `baseline_xgb_zone` | `c1_xgb_zone` |
-| `baseline_xgb_neighbours` | `c2_xgb_neighbours` |
-| `baseline_gru_mlp` | `c25_gru_mlp` |
-| `baseline_gat` | `c3_gat_hourmix` |
-| `baseline_gat_links_off` | `c3_gat_hourmix_self` |
-| `baseline_gat_links_shuffled` | `c3_gat_hourmix_shuffled` |
-| `zonegat_seed0_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45` |
-| `zonegat_seed1_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1` |
-| `zonegat_seed2_fit` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2` |
-| `zonegat_seed0_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_rolling_e8` |
-| `zonegat_seed1_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1_rolling_e8` |
-| `zonegat_seed2_finetuned` | `c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2_rolling_e8` |
-
-Reading the old names on the branches:
-
-| Part of the name | Meaning |
-|---|---|
-| `c3_gat_hourmix` | the GAT with the cross-hour layer |
-| `_feat` | with engineered features (`_e50`: trained for 50 epochs) |
-| `_jao24` | the six summaries of the previous day's constraints |
-| `_ws24` / `_ws` | ENTSO-E's wind and solar forecast: made one day earlier, or for the delivery hour |
-| `_gfs` / `_gfs45` | the morning weather forecast, for 10 or for 45 zones |
-| `_rolling` | fine-tuned every month with 2 passes per update |
-| `_rolling_e4` / `_rolling_e8` | fine-tuned with 4 or 8 passes per update |
-
-</details>
-
-<details>
-<summary>Raw sources in the bucket (not pulled by default)</summary>
-
-Pull any of these with `scripts/datasets.py pull NAME@VERSION`. Add `--pin` to put it in the manifest, so `dataset_path` can find it. Each has its doc next to it in the bucket.
-
-| Dataset | Latest | Contents |
-|---|---|---|
-| `entsoe_prices` | v1.2 | hourly day-ahead prices, 62 areas, Jan 2016 – Oct 2026 |
-| `entsoe_load_forecast` | v1.2 | hourly day-ahead load forecast, 68 areas, Jan 2016 – Oct 2026 |
-| `entsoe_physical_flows` | v1.2 | hourly cross-border flows, 426 directed pairs, Jan 2016 – Oct 2026 |
-| `entsoe_wind_solar_forecast` | v1.0 | day-ahead forecasts of solar, onshore and offshore wind, 46 areas, Jan 2016 – Oct 2026 (scripts on `experiments_windsolar`) |
-| `entsoe_generation_outages` | v1.0 | generation capacity out, as announced by the cutoff, 46 areas (scripts on `experiments_outages`) |
-| `morning_weather_gfs` | v1.1 | NOAA GFS forecast of the run starting 00:00 UTC on D-1, all 45 zones, May 2021 – Sep 2026 |
-| `weather_hourly` | v1.1 | PECD/ERA5 hourly weather per bidding zone, 45 zones, 2010 – Sep 2026 |
-| `zone_nodes_hourly` | v1.0 | the base zone table; its 27 columns are part of `zone_features_hourly`, unchanged |
-| `constraints_hourly`, `constraint_catalog` | v1.0 | Core flow-based constraints with margins and PTDFs, Jun 2022 – Oct 2026 (pinned on `experiments_constraints`) |
-| `jao_cnec_hourly` | v1.0 | JAO constraints per hour with RAM, Fmax and PTDF per zone, May 2015 – Oct 2026 |
-| `model_runs` | v1.5 | saved weights and forecasts of the 13 runs on `main`; v1.4 holds the 77 experiment runs to 6 Dec, and v1.6 the 18 later ones (the passes and architecture runs and seeds 1 and 2), both under their old names |
-
-</details>
 
 <details>
 <summary>For the team: pushing a new dataset version, giving access</summary>
