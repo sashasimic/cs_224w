@@ -56,7 +56,7 @@ Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgn
 
 The full file list is at the end: [Code structure](#code-structure).
 
-## Setup
+## Environment and data access
 
 ```bash
 pip install -e ".[model]"     # Python >= 3.10: pandas, pyarrow, google-cloud-storage, torch, torch_geometric, xgboost, pyyaml
@@ -71,15 +71,7 @@ The data is in a **private** Google Cloud Storage bucket, `gs://cs224w-epgnn-dat
 
 ## Running the pipeline
 
-A run takes three steps. Each is one command, with the run's config file:
-
-```bash
-scripts/datasets.py pull                                                # 1. download the data into datasets/
-python -m epgnn.prepare configs/experiments/zonegat_seed0_fit.yaml      # 2. prepare the model's inputs into prepared/
-python -m epgnn.run configs/experiments/zonegat_seed0_fit.yaml          # 3. train, forecast and score into runs/ and results/
-```
-
-Step 3 does step 2 itself when the prepared data is missing, so step 2 can be skipped.
+A run takes three steps, one command each. Step 3 runs step 2 itself when the prepared data is missing, so step 2 can be skipped.
 
 ### Step 1: Download the data
 
