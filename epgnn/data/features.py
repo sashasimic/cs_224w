@@ -53,31 +53,28 @@ JAO_EXPOSURE_LAG24 = [f"{c}_lag24" for c in JAO_EXPOSURE]
 # Columns built from a 24-hour lag. On the 25-hour day of the autumn clock change their last slot would
 # read day D's own first hour; samples.day_inputs gives that slot the previous slot's value (and rebuilds
 # PRICE_D1, which is computed from the day's price_lag24 values, from the 24 slots that do read D-1).
-# Day-ahead wind and solar forecasts as shares of the load forecast: columns of zone_features_hourly from v1.1,
-# computed by epgnn.data.windsolar from the raw table entsoe_wind_solar_forecast and appended by
-# scripts/datasets/add_windsolar_to_zone_features.py. The plain columns are
-# the forecast for the delivery hour itself. ENTSO-E must publish it by 18:00 Brussels time on D-1, after the
-# cutoff, and the raw table has no publication time, so a run that uses them is conditional on on-time
-# publication. The _lag24 columns are the forecast for the same hour of D-1, due on the evening of D-2.
+# Day-ahead wind and solar forecasts as shares of the load forecast: columns of zone_features_hourly from v1.1, computed
+# from the raw table entsoe_wind_solar_forecast (the code is on branch experiments_windsolar). The _lag24 columns, the
+# forecast for the same hour of D-1 (due on the evening of D-2), are inputs of the best model. The plain columns, the
+# forecast for the delivery hour itself, are due by 18:00 Brussels time on D-1, after the cutoff; no model here reads them.
 WINDSOLAR = ["ws_solar_share", "ws_wind_share", "ws_residual_rel", "ws_res_share_wk_change", "ws_nb_res_share",
              "ws_europe_res_share"]
 WINDSOLAR_LAG24 = [f"{c}_lag24" for c in WINDSOLAR]
-WINDSOLAR_HAS = [HAS + "ws_solar_share", HAS + "ws_wind_share"]              # which of the two types has a value
-WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]
+WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]    # which of the two types has a value
 # The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
-# inputs: columns of zone_features_hourly (all 45 zones from May 2021 in v1.4; ten zones in v1.3), computed by
-# epgnn.data.gfs and written by scripts/datasets/add_gfs_to_zone_features.py. A forecast of the delivery hour itself from
-# a run that starts ten hours before the cutoff; scripts/datasets/check_gfs_publication.py found 1,976 of the 1,978 runs
-# behind the table in NOAA's public archive before the cutoff (the two late ones are in the training period).
+# inputs: columns of zone_features_hourly (all 45 zones from May 2021 in v1.4; ten zones in v1.3), computed from that raw
+# table and entsoe_wind_solar_forecast (the code is on branch experiments_windsolar). A forecast of the delivery hour
+# itself from a run that starts ten hours before the cutoff; of the 1,978 runs behind the table, 1,976 were in NOAA's
+# public archive before the cutoff (the two late ones are in the training period).
 GFS = ["gfs_temp", "gfs_wind_cf", "gfs_solar_cf", "gfs_solar_share", "gfs_wind_share", "gfs_residual_rel",
        "gfs_res_share_wk_change", "gfs_nb_res_share", "gfs_europe_res_share"]
 GFS_HAS = [HAS + "gfs_wind_cf"]                                            # 1 where the zone has GFS data at that hour
 LAG24_COLUMNS = ["price_lag24", "price_wk_change", "europe_price_lag24", "price_lag24_vs_europe",
                  "nb_price_lag24"] + JAO_EXPOSURE_LAG24 + WINDSOLAR_LAG24
 # Engineered columns the cross-hour layer may read (mixer_inputs: all in the gat config): none of them is
-# observed after the cutoff. The day-D wind and solar forecast is in the list on the same kind of condition (see WINDSOLAR).
+# observed after the cutoff.
 ENGINEERED_AT_CUTOFF = (WEATHER_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                        + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24 + WINDSOLAR + WINDSOLAR_HAS
+                        + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24
                         + GFS + GFS_HAS)
 
 FEATURE_SETS: dict[str, list[str]] = {
@@ -87,12 +84,7 @@ FEATURE_SETS: dict[str, list[str]] = {
     "own_asof": OWN_ASOF,
     "own_asof+engineered": OWN_ASOF + ENGINEERED,
     "own_asof+engineered+jao_lag24": OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]],
-    # wind and solar forecasts, without and with the six constraint summaries of D-1; _day is conditional on
-    # on-time publication, _lag24 is not
-    "own_asof+engineered+ws_day": OWN_ASOF + ENGINEERED + WINDSOLAR + WINDSOLAR_HAS,
-    "own_asof+engineered+ws_lag24": OWN_ASOF + ENGINEERED + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24,
-    "own_asof+engineered+jao_lag24+ws_day": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
-                                             + WINDSOLAR + WINDSOLAR_HAS),
+    # the wind and solar forecast of one day earlier, with the six constraint summaries of D-1
     "own_asof+engineered+jao_lag24+ws_lag24": (OWN_ASOF + ENGINEERED + JAO_EXPOSURE_LAG24 + [HAS + JAO_EXPOSURE_LAG24[0]]
                                                + WINDSOLAR_LAG24 + WINDSOLAR_HAS_LAG24),
     # the morning weather forecast: alone, with the constraint summaries, and with the safe ENTSO-E wind and solar forecast

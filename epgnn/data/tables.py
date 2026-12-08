@@ -35,9 +35,9 @@ def nodes() -> pd.DataFrame:
 @lru_cache(maxsize=4)
 def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
     """Derived columns of the zone table, in the row order of nodes(): the engineered columns built by
-    epgnn.pipeline on branch skl (v1.0) plus, from v1.1, the wind and solar forecast columns of
-    epgnn.data.windsolar, from v1.2 nine generation-outage columns (code on branch experiments_outages) and,
-    from v1.3, the morning-weather columns of epgnn.data.gfs (ten zones in v1.3, all 45 from v1.4)."""
+    epgnn.pipeline on branch skl (v1.0) plus the wind and solar forecast columns (v1.1), nine generation-outage columns
+    (v1.2) and the morning-weather columns (v1.3, ten zones; all 45 from v1.4). The code that computed the last three
+    groups is on branches experiments_windsolar and experiments_outages."""
     df = pd.read_parquet(_zone_table(), columns=["zone", "ts_utc", *cols]).sort_values(["zone", "ts_utc"]).reset_index(drop=True)
     n = nodes()
     assert len(df) == len(n) and (df.zone == n.zone).all() and (df.ts_utc == n.ts_utc).all(), \

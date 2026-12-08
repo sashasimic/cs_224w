@@ -27,32 +27,6 @@
           "size": 754158533
         }
       }
-    },
-    "entsoe_wind_solar_forecast": {
-      "version": "v1.0",
-      "files": {
-        "entsoe_wind_solar_forecast.md": {
-          "md5": "ELHoGLceTnkM0JYPswPE3w==",
-          "size": 23081
-        },
-        "entsoe_wind_solar_forecast.parquet": {
-          "md5": "jJV9VolpuKBWXWcjV9Aj0g==",
-          "size": 35866080
-        }
-      }
-    },
-    "morning_weather_gfs": {
-      "version": "v1.1",
-      "files": {
-        "README.txt": {
-          "md5": "tVf/J8+gQ/h74GV+XNyM1w==",
-          "size": 6962
-        },
-        "morning_weather.parquet": {
-          "md5": "R0YEYCURseZjamDuJHh/3A==",
-          "size": 96771403
-        }
-      }
     }
   }
 }
