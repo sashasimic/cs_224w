@@ -6,13 +6,13 @@ A spatio-temporal graph model of European day-ahead electricity markets. Stanfor
 
 ## December GAT experiment review
 
-The adaptation and augmentation studies are documented in [GAT_EXPERIMENTS.md](docs/GAT_EXPERIMENTS.md), with an [interactive HTML review](https://jobs.ashebzukhov.com/) and a tracked [aggregate results snapshot](results/gat_experiments.json). Start there for the current results, model inputs, matched comparisons and reproduction commands. Build the website without the training archive using `python scripts/reports/results_web.py`.
+The adaptation and augmentation studies are documented in [GAT_EXPERIMENTS.md](docs/GAT_EXPERIMENTS.md), with an [interactive HTML review](https://cs224w-project.ashebzukhov.com/) and a tracked [aggregate results snapshot](results/gat_experiments.json). Start there for the current results, model inputs, matched comparisons and reproduction commands. Build the website without the training archive using `python scripts/reports/results_web.py`.
 
-The [Models & architecture tab](https://jobs.ashebzukhov.com/models.html) browses 15 locally recomputed family variants plus the deployed daily checkpoint, with validation/test results, clickable layer diagrams and captured training-source excerpts. Earlier presentation scores remain in the catalogue archive. Its global chooser selects saved results and architecture; daily forecasts keep their deployed model. See the [report builder guide](scripts/reports/README.md) for evidence labels and catalogue refresh commands.
+The [Models & architecture tab](https://cs224w-project.ashebzukhov.com/models.html) browses 15 locally recomputed family variants plus the deployed daily checkpoint, with validation/test results, clickable layer diagrams and captured training-source excerpts. Earlier presentation scores remain in the catalogue archive. Its global chooser selects saved results and architecture; daily forecasts keep their deployed model. See the [report builder guide](scripts/reports/README.md) for evidence labels and catalogue refresh commands.
 
 ## Daily live forecasts
 
-The [Latest forecasts tab](https://jobs.ashebzukhov.com/latest.html) updates from ENTSO-E and Open-Meteo each morning, then attaches published auction results. Setup, timing, model provenance and weather-adapter limitations are in [LIVE_FORECASTS.md](docs/LIVE_FORECASTS.md).
+The [Latest forecasts tab](https://cs224w-project.ashebzukhov.com/latest.html) updates from ENTSO-E and Open-Meteo each morning, then attaches published auction results. Setup, timing, model provenance and weather-adapter limitations are in [LIVE_FORECASTS.md](docs/LIVE_FORECASTS.md).
 
 ## Historical project baseline (6 Nov 2026)
 

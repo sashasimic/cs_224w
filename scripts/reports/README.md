@@ -19,7 +19,7 @@ Open `http://127.0.0.1:8080`. The pages in `runs/web-results/` include the exper
 
 ## Browse models and architectures
 
-[Models & architecture](https://jobs.ashebzukhov.com/models.html) shows 15 completed local family variants plus the separately labelled daily checkpoint. Five GAT variants cover self/physical/full graphs, JAO summaries and constraint nodes; the other variants are GRU–MLP, two XGBoost models, static LEAR and six deterministic baselines. Earlier presentation rows remain under `archived_models` in the downloadable catalogue. The shared header chooser opens a model, remembers the choice and preserves it in navigation links. A layer link looks like `models.html?model=family_20261205_gat_interconnects_curves&layer=attention-1`.
+[Models & architecture](https://cs224w-project.ashebzukhov.com/models.html) shows 15 completed local family variants plus the separately labelled daily checkpoint. Five GAT variants cover self/physical/full graphs, JAO summaries and constraint nodes; the other variants are GRU–MLP, two XGBoost models, static LEAR and six deterministic baselines. Earlier presentation rows remain under `archived_models` in the downloadable catalogue. The shared header chooser opens a model, remembers the choice and preserves it in navigation links. A layer link looks like `models.html?model=family_20261205_gat_interconnects_curves&layer=attention-1`.
 
 Click an operation to inspect its dimensions, aggregation, normalization, dropout, activation and source. The contributor diagram shows permitted graph connections for a destination zone; it does not display learned attention weights. Source/configuration excerpts and a downloadable catalogue are bundled with the page. The choice is only a browser setting: existing study pages retain their named experiments, and daily inference keeps its deployed checkpoint.
 
@@ -36,7 +36,7 @@ Saved JSON metrics, rounded figure exports and presentation-only results have se
 
 Local reruns use every available real training row through 2024-03-31, seed 0, static weights and no synthetic augmentation. Neural fits retain the original architectures, use validation early stopping (50-epoch cap, patience 8), and save the instantiated module structure and parameter count. The new LEAR implementation follows the documented family rather than reconstructing its missing scratchpad. Naïve rules exclude hours without their required price history, so their denominators can differ. Source snapshots, configs and logs are stored in `runs/model_families/20261205/`; tracked result JSONs are named `family_20261205_*`.
 
-The resumable queue is `scripts/operations/retrain_families.py --run` in the ROCm Python environment. It isolates GPU and CPU jobs, skips completion markers and rebuilds this site as results complete. Failed CPU jobs can be retried using `--lane cpu`. The [daily replay](https://jobs.ashebzukhov.com/daily-replay.html) is generated independently by `python -m epgnn.daily_replay --wait-for-data` and preserves its per-day forecasts before post-auction updates.
+The resumable queue is `scripts/operations/retrain_families.py --run` in the ROCm Python environment. It isolates GPU and CPU jobs, skips completion markers and rebuilds this site as results complete. Failed CPU jobs can be retried using `--lane cpu`. The [daily replay](https://cs224w-project.ashebzukhov.com/daily-replay.html) is generated independently by `python -m epgnn.daily_replay --wait-for-data` and preserves its per-day forecasts before post-auction updates.
 
 | Source | Purpose |
 |---|---|

@@ -1,6 +1,6 @@
 # Daily forecasts
 
-The **[Latest forecasts](https://jobs.ashebzukhov.com/latest.html)** tab reads a small live JSON snapshot from the same server as the experiment review. It shows hourly GAT predictions, the same UTC hour last week, input coverage and the published ENTSO-E day-ahead auction price when available. Date and bidding-zone selectors, a keyboard-accessible chart and an hourly table also work on mobile.
+The **[Latest forecasts](https://cs224w-project.ashebzukhov.com/latest.html)** tab reads a small live JSON snapshot from the same server as the experiment review. It shows hourly GAT predictions, the same UTC hour last week, input coverage and the published ENTSO-E day-ahead auction price when available. Date and bidding-zone selectors, a keyboard-accessible chart and an hourly table also work on mobile.
 
 ## Deployed recipe
 
