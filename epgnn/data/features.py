@@ -65,10 +65,10 @@ WINDSOLAR_LAG24 = [f"{c}_lag24" for c in WINDSOLAR]
 WINDSOLAR_HAS = [HAS + "ws_solar_share", HAS + "ws_wind_share"]              # which of the two types has a value
 WINDSOLAR_HAS_LAG24 = [HAS + "ws_solar_share_lag24", HAS + "ws_wind_share_lag24"]
 # The morning weather forecast (NOAA GFS run of 00:00 UTC on D-1; raw table morning_weather_gfs, Arsen's build) as zone
-# inputs: columns of zone_features_hourly from v1.3, computed by epgnn.data.gfs and appended by
-# scripts/datasets/add_gfs_to_zone_features.py. A forecast of the delivery hour itself from a run that starts ten hours
-# before the cutoff and is normally complete five hours later; the archive's publication times were not available, so
-# "known at the cutoff" rests on that schedule. Ten zones from May 2021; the last two columns exist for every zone.
+# inputs: columns of zone_features_hourly (all 45 zones from May 2021 in v1.4; ten zones in v1.3), computed by
+# epgnn.data.gfs and written by scripts/datasets/add_gfs_to_zone_features.py. A forecast of the delivery hour itself from
+# a run that starts ten hours before the cutoff; scripts/datasets/check_gfs_publication.py found 1,976 of the 1,978 runs
+# behind the table in NOAA's public archive before the cutoff (the two late ones are in the training period).
 GFS = ["gfs_temp", "gfs_wind_cf", "gfs_solar_cf", "gfs_solar_share", "gfs_wind_share", "gfs_residual_rel",
        "gfs_res_share_wk_change", "gfs_nb_res_share", "gfs_europe_res_share"]
 GFS_HAS = [HAS + "gfs_wind_cf"]                                            # 1 where the zone has GFS data at that hour
