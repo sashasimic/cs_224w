@@ -171,6 +171,7 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 | `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries |
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
+| `experiments_bestmodel_graph_controls` | ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned: links switched off, and wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
 
 ## Detailed code structure
