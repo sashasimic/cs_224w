@@ -171,6 +171,8 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
 | `experiments_bestmodel_graph_controls` | Graph controls, to test whether the links help: ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned, with the links switched off and with wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links); and the GAT baseline with its links switched off or rewired at random (until 9 Dec on `main`) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
+| [`experiments/gat-adaptation-results`](https://github.com/sashasimic/cs_224w/blob/experiments/gat-adaptation-results/docs/GAT_EXPERIMENTS.md) | Two-month updates and simulated training data, comparing Monte Carlo and block-bootstrap augmentation with controls that use real data |
+| [`experiments_heatwave_forecasting`](https://github.com/sashasimic/cs_224w/blob/experiments_heatwave_forecasting/docs/HEATWAVE_EXPERIMENT.md) | Observed prices during local heatwaves and a day-ahead forecast comparison with and without heat features |
 
 ## Detailed code structure
 
