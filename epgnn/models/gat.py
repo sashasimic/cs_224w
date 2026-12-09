@@ -43,6 +43,9 @@ Graph controls (config key graph)
 To check that the links really help, the same network can run on two other graphs:
   interconnects   the real interconnector graph (ZoneGAT, baseline_gat)
   shuffled        the links are rewired at random; every zone keeps its number of links (baseline_gat_links_shuffled)
+  wrong           close to the worst case: every zone keeps its number of links, but each link joins two zones at
+                  least 3 links apart on the real graph, so no zone is linked to a neighbour or a neighbour's neighbour
+                  (zonegat_seed0_links_wrong_*)
   self            no links at all: every zone only attends to itself (baseline_gat_links_off). Same layers and
                   weights as the real graph, so the difference shows the value of the links alone.
 
@@ -63,8 +66,8 @@ forecasts are the ones returned. The forecasts of the first fit are kept as runs
 
 Config keys
 -----------
-  graph          "interconnects" (default), "shuffled" or "self"
-  graph_seed     random seed of the shuffled graph (default: the model seed)
+  graph          "interconnects" (default), "shuffled", "wrong" or "self"
+  graph_seed     random seed of the shuffled or wrong graph (default: the model seed)
   hidden         size of the node embeddings (64)
   heads          attention heads per GNN layer (4)
   layers         number of GNN layers (2)
@@ -86,7 +89,7 @@ from epgnn.evaluation import metrics
 from epgnn.models.encoders import HistoryGRU
 from epgnn.training import loop, rolling
 
-GRAPHS = ("interconnects", "shuffled", "self")
+GRAPHS = ("interconnects", "shuffled", "wrong", "self")
 
 
 class GNNLayer(nn.Module):
@@ -259,14 +262,24 @@ def zone_edge_index(cfg: dict, zones: list[str]) -> tuple[torch.Tensor, dict]:
         return torch.zeros((2, 0), dtype=torch.long), {}
 
     real_links = graph.zone_graph(zones)
+    graph_seed = cfg.get("graph_seed", cfg.get("seed", 0))
     if graph_type == "shuffled":
-        links = graph.zone_graph(zones, shuffled=True, seed=cfg.get("graph_seed", cfg.get("seed", 0)))
+        links = graph.zone_graph(zones, shuffled=True, seed=graph_seed)
+    elif graph_type == "wrong":
+        links = graph.zone_graph(zones, wrong=True, seed=graph_seed)
     else:
         links = real_links
 
-    # how many links the graph shares with the real one (all of them, unless shuffled)
+    # how many links the graph shares with the real one (all of them, unless rewired)
     shared = set(map(tuple, links.T.tolist())) & set(map(tuple, real_links.T.tolist()))
-    return torch.as_tensor(links), {"links": int(links.shape[1]), "links_shared_with_real_graph": len(shared)}
+    info = {"links": int(links.shape[1]), "links_shared_with_real_graph": len(shared)}
+
+    # for the wrong graph: how far apart its linked zones are on the real graph
+    if graph_type == "wrong":
+        hops = graph.hop_distances(real_links, len(zones))[links[0], links[1]]
+        info["mean_hops_between_linked_zones"] = round(float(hops.mean()), 2)
+        info["min_hops_between_linked_zones"] = int(hops.min())
+    return torch.as_tensor(links), info
 
 
 def mixer_columns(cfg: dict, day_columns: list[str]) -> list[int]:

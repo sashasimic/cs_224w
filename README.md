@@ -157,6 +157,33 @@ MAE is the mean absolute error in EUR/MWh, over all 45 zones. "Relative" is the 
 
 The relative and spread columns of the two ZoneGAT rows are for seed 0. The three fine-tuned seeds' forecasts, averaged, score 14.26 on test.
 
+## Graph controls of the best model (this branch)
+
+Does the graph help the final model? This branch runs ZoneGAT (seed 0, the best model's settings) on two other graphs, fit once and then fine-tuned every month exactly like `zonegat_seed0_fit` and `zonegat_seed0_finetuned`. Only the graph changes.
+
+- **Links off** (`graph: self`): every zone attends only to itself. Same layers and number of weights, but no information passes between zones.
+- **Wrong links** (`graph: wrong`): every real interconnector link is replaced by a link between two zones at least 3 links apart on the real graph, so no zone is linked to a neighbour or a neighbour's neighbour (France, for example, is linked to Croatia, Serbia, Slovakia and zones in Norway and Sweden). Every zone keeps its number of links, and none of the 90 real links is left. It is built by swapping the ends of pairs of links, keeping the swaps that make the links longer ([epgnn/data/graph.py](epgnn/data/graph.py), `rewire_wrong`); [tests/test_graph_controls.py](tests/test_graph_controls.py) checks it.
+
+| ZoneGAT, seed 0 | Fit once: val MAE | Fit once: test MAE | Fine-tuned: val MAE | Fine-tuned: test MAE | Fine-tuned: test spread MAE |
+|---|---|---|---|---|---|
+| Real links (`zonegat_seed0_fit`, `zonegat_seed0_finetuned`) | 15.29 | 15.37 | 15.04 | **14.52** | 12.67 |
+| Wrong links (`zonegat_seed0_links_wrong_fit`, `..._finetuned`) | 15.64 | 15.99 | 15.38 | 15.00 | 13.28 |
+| Links off (`zonegat_seed0_links_off_fit`, `..._finetuned`) | 15.86 | 16.15 | 15.62 | 15.24 | 13.20 |
+
+The three seeds of the real-links model differ by about 0.04 fine-tuned (14.52, 14.59, 14.59 on test) and 0.15 fit once, so these differences are well above the seed-to-seed noise. On this model the graph helps: real links beat no links by 0.72 on test, fine-tuned, and beat wrong links by 0.48. Wrong links still do a little better than none. On the baselines' basic inputs, the controls of `baseline_gat` showed no consistent effect.
+
+To reproduce (one thread, as these runs were made):
+
+```bash
+export OMP_NUM_THREADS=1
+python -m epgnn.run configs/experiments/zonegat_seed0_links_wrong_fit.yaml        # about 1 hour
+python -m epgnn.run configs/experiments/zonegat_seed0_links_wrong_finetuned.yaml  # about 75 minutes; needs the fit
+python -m epgnn.run configs/experiments/zonegat_seed0_links_off_fit.yaml
+python -m epgnn.run configs/experiments/zonegat_seed0_links_off_finetuned.yaml
+```
+
+The runs were made on 8 and 9 Dec 2026 with the code of `main` at `8ebfb26` plus this branch's graph option, which was then called `far`; the two wrong-links result files keep that name in `renamed_from`. After the rename the code builds exactly the same graph, and the saved weights reproduce the saved forecasts.
+
 ## Experiments on other branches
 
 `main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
@@ -171,6 +198,7 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 | `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries |
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
+| `experiments_bestmodel_graph_controls` | ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned: links switched off, and wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
 
 ## Detailed code structure
@@ -191,7 +219,7 @@ cs_224w/
 │   │   ├── features.py           #   the named input sets, and the cutoff rule: which inputs a forecast may use
 │   │   ├── samples.py            #   one sample per zone and day: the prices to predict, the inputs, the last week
 │   │   ├── scaling.py            #   the target (change from last week's price) and the input scaling
-│   │   ├── graph.py              #   the zone graph over the interconnectors, and its shuffled control
+│   │   ├── graph.py              #   the zone graph over the interconnectors, and its shuffled and wrong controls
 │   │   └── tensors.py            #   turns the samples into tensors for the two neural networks
 │   ├── models/                   # one file per model; each has prepare() (step 2) and run() (step 3)
 │   │   ├── persistence.py        #   baseline: last week's price
@@ -212,7 +240,7 @@ cs_224w/
 │   ├── test_no_peek.py           #   no input comes from after the forecast cutoff
 │   ├── test_engineered_inputs.py #   the engineered inputs respect the cutoff too
 │   ├── test_weather_inputs.py    #   so do the wind, solar and weather forecast inputs
-│   ├── test_graph_controls.py    #   the shuffled and links-off graphs work as intended
+│   ├── test_graph_controls.py    #   the shuffled, wrong and links-off graphs work as intended
 │   ├── test_rolling.py           #   fine-tuning never trains on the month it forecasts
 │   └── test_prepare.py           #   prepared data equals a fresh build and is reused only when up to date
 └── scripts/                      # tools run by hand

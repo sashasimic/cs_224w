@@ -1,7 +1,8 @@
-"""The two graph controls do what they claim. Run from the repository root: python -m pytest tests/test_graph_controls.py
+"""The three graph controls do what they claim. Run from the repository root: python -m pytest tests/test_graph_controls.py
 
   shuffled  every zone keeps its number of links, links go both ways, there are no self-links or duplicates, and
             few of the real links are left
+  wrong     the same, but every link joins two zones at least 3 links apart on the real graph
   self      every zone only listens to itself: changing one zone's inputs changes no other zone's forecast, and the
             model has exactly the same weights as with the real graph
 """
@@ -35,6 +36,23 @@ def test_shuffled_graph_keeps_every_zones_link_count() -> None:
 
     # different seeds give different graphs
     assert not np.array_equal(graph.zone_graph(zones, shuffled=True, seed=0), graph.zone_graph(zones, shuffled=True, seed=1))
+
+
+def test_wrong_graph_links_only_distant_zones() -> None:
+    zones = tables.zones()
+    real = graph.zone_graph(zones)
+    wrong = graph.zone_graph(zones, wrong=True, seed=0)
+    links = set(map(tuple, wrong.T.tolist()))
+
+    assert wrong.shape == real.shape and len(links) == wrong.shape[1]                    # same size, no duplicates
+    assert (wrong[0] != wrong[1]).all()                                                  # no self-links
+    assert all((receiver, sender) in links for sender, receiver in links)            # every link goes both ways
+    assert np.array_equal(np.bincount(wrong[0], minlength=len(zones)), np.bincount(real[0], minlength=len(zones)))
+
+    # every link joins zones at least 3 links apart on the real graph, so none of the real links is left
+    hops = graph.hop_distances(real, len(zones))
+    assert hops[wrong[0], wrong[1]].min() >= 3
+    assert not links & set(map(tuple, real.T.tolist()))
 
 
 def test_self_loop_graph_isolates_zones() -> None:
