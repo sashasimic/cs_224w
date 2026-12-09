@@ -1,0 +1,288 @@
+{
+  "name": "c3_gat_heatwave_persistence",
+  "config": {
+    "name": "c3_gat_heatwave_persistence",
+    "baseline_commit": "2e91d8e2d0170d41507886a6c490c7e653c79e8e",
+    "model": "gat",
+    "feature_set": "price_calendar+verified_gfs+heat",
+    "graph": "interconnects",
+    "history_window": 168,
+    "history_columns": [
+      "price_lag24",
+      "price_lag168"
+    ],
+    "hidden": 64,
+    "mlp_hidden": 128,
+    "heads": 4,
+    "layers": 2,
+    "hour_mixer": "bigru",
+    "mixer_inputs": "all",
+    "dropout": 0.1,
+    "fit_splits": [
+      "pretrain",
+      "train"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "checkpoint_selection": "last",
+    "rolling": {
+      "window_days": 730,
+      "epochs": 2,
+      "lr": 0.0001,
+      "start": "continue"
+    },
+    "epochs": 50,
+    "lr": 0.001,
+    "batch_days": 16,
+    "spread_weight": 0.5,
+    "seed": 0,
+    "device": "cuda"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 376680,
+        "mae": 16.217241287231445,
+        "rmse": 30.346782684326172,
+        "rel_mae": 0.5379517882860901,
+        "persistence_mae": 30.146272659301758,
+        "persistence_hours": 376680,
+        "spread_mae": 13.575881004333496,
+        "spread_f1": 0.7268821678553142,
+        "bias": -0.7673776745796204
+      },
+      "heatwave_evenings": {
+        "n_hours": 4180,
+        "mae": 40.260066986083984,
+        "rmse": 82.45536804199219,
+        "bias": -23.333404541015625,
+        "versus_day_ahead_temperature": {
+          "n_hours": 4180,
+          "blocks": 11,
+          "delta_mae": -0.6330072284172596,
+          "ci95": [
+            -1.3231375883225165,
+            0.04464825794858379
+          ]
+        }
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 565320,
+        "mae": 15.979296684265137,
+        "rmse": 26.993337631225586,
+        "rel_mae": 0.5507720894352464,
+        "persistence_mae": 29.00748634338379,
+        "persistence_hours": 565104,
+        "spread_mae": 13.197891235351562,
+        "spread_f1": 0.7425348612736944,
+        "bias": -0.5739968419075012
+      },
+      "heatwave_evenings": {
+        "n_hours": 8075,
+        "mae": 24.328340530395508,
+        "rmse": 51.76011276245117,
+        "bias": -7.913412570953369,
+        "versus_day_ahead_temperature": {
+          "n_hours": 8075,
+          "blocks": 23,
+          "delta_mae": -0.45804328217225915,
+          "ci95": [
+            -1.0672500740249755,
+            0.13597720583861864
+          ]
+        }
+      }
+    }
+  },
+  "info": {
+    "epochs": 50,
+    "n_params": 118401,
+    "evaluation": {
+      "val": {
+        "dates": [
+          "2024-04-01",
+          "2025-03-31"
+        ],
+        "matched_zone_hours": 376680,
+        "heatwave_evening_zone_hours": 4180
+      },
+      "test": {
+        "dates": [
+          "2025-04-01",
+          "2026-09-30"
+        ],
+        "matched_zone_hours": 565320,
+        "heatwave_evening_zone_hours": 8075
+      },
+      "bias": "Forecast minus observed price.",
+      "heatwave_evenings": {
+        "months_inclusive": [
+          5,
+          9
+        ],
+        "time_zone": "Europe/Brussels",
+        "start_hour_inclusive": 17,
+        "stop_hour_exclusive": 22,
+        "definition": "At least three consecutive days above the zone seasonal 90th percentile of daily maximum temperature.",
+        "temperature_reference_years_inclusive": [
+          2010,
+          2020
+        ]
+      },
+      "paired_bootstrap_block_days": 14
+    },
+    "controls": {
+      "no_temperature": {
+        "name": "c3_gat_heatwave_no_temperature",
+        "metrics": {
+          "val": {
+            "all": {
+              "n_hours": 376680,
+              "mae": 16.43295669555664,
+              "rmse": 30.77760124206543,
+              "rel_mae": 0.5451074128225992,
+              "persistence_mae": 30.146272659301758,
+              "persistence_hours": 376680,
+              "spread_mae": 13.696905136108398,
+              "spread_f1": 0.7270992623939675,
+              "bias": -0.949884831905365
+            },
+            "heatwave_evenings": {
+              "n_hours": 4180,
+              "mae": 40.93209457397461,
+              "rmse": 82.8487319946289,
+              "bias": -25.15006446838379,
+              "versus_day_ahead_temperature": {
+                "n_hours": 4180,
+                "blocks": 11,
+                "delta_mae": 0.03902038883364372,
+                "ci95": [
+                  -0.26402546627152845,
+                  0.3513347430791952
+                ]
+              }
+            }
+          },
+          "test": {
+            "all": {
+              "n_hours": 565320,
+              "mae": 16.06902313232422,
+              "rmse": 27.237762451171875,
+              "rel_mae": 0.5538989064967714,
+              "persistence_mae": 29.00748634338379,
+              "persistence_hours": 565104,
+              "spread_mae": 13.241179466247559,
+              "spread_f1": 0.7433912339817007,
+              "bias": -0.9409114718437195
+            },
+            "heatwave_evenings": {
+              "n_hours": 8075,
+              "mae": 24.570724487304688,
+              "rmse": 53.04998779296875,
+              "bias": -11.108637809753418,
+              "versus_day_ahead_temperature": {
+                "n_hours": 8075,
+                "blocks": 23,
+                "delta_mae": -0.2156605378466863,
+                "ci95": [
+                  -0.49461848519536256,
+                  0.06057152392439163
+                ]
+              }
+            }
+          }
+        }
+      },
+      "day_ahead_temperature": {
+        "name": "c3_gat_cutoff_audit",
+        "metrics": {
+          "val": {
+            "all": {
+              "n_hours": 376680,
+              "mae": 16.384567260742188,
+              "rmse": 30.711833953857422,
+              "rel_mae": 0.5435022580042466,
+              "persistence_mae": 30.146272659301758,
+              "persistence_hours": 376680,
+              "spread_mae": 13.671425819396973,
+              "spread_f1": 0.7257905832747716,
+              "bias": -0.9483001828193665
+            },
+            "heatwave_evenings": {
+              "n_hours": 4180,
+              "mae": 40.8930778503418,
+              "rmse": 83.36882019042969,
+              "bias": -25.602602005004883
+            }
+          },
+          "test": {
+            "all": {
+              "n_hours": 565320,
+              "mae": 16.058897018432617,
+              "rmse": 27.23312759399414,
+              "rel_mae": 0.5535278585470267,
+              "persistence_mae": 29.00748634338379,
+              "persistence_hours": 565104,
+              "spread_mae": 13.238123893737793,
+              "spread_f1": 0.7429041490173787,
+              "bias": -0.8551040291786194
+            },
+            "heatwave_evenings": {
+              "n_hours": 8075,
+              "mae": 24.7863826751709,
+              "rmse": 53.11516571044922,
+              "bias": -11.332292556762695
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "baseline_commit": "2e91d8e2d0170d41507886a6c490c7e653c79e8e",
+      "scoring_code": "scripts/analysis/heatwave_study.py",
+      "sources": [
+        {
+          "path": "results/c3_gat_heatwave_no_temperature.json",
+          "sha256": "b92e6a23baf0de1e42beea6e56880abeb76cefee4b707addf784f10c28671010"
+        },
+        {
+          "path": "results/c3_gat_cutoff_audit.json",
+          "sha256": "da8fd3e88d1a2436cb959ce7bf92b6b100abd243d1f85f39c842f57b2b308e5f"
+        },
+        {
+          "path": "results/c3_gat_heatwave_persistence.json",
+          "sha256": "2e0ced5606097559ccd91211d79758ef51fa9181911e2ac8eb4b8305e1806671"
+        },
+        {
+          "path": "runs/heatwave_study/forecast_scores.json",
+          "sha256": "5449953520e8c64321dd7d58091e320621ede878f32ea34edb8f20ab84548647"
+        },
+        {
+          "path": "runs/heatwave_study/observed_associations.json",
+          "sha256": "11b50d3d2c8dc83b7d5551191bdc2f5db3a0be28fc2ccc5f644768723c986506"
+        }
+      ]
+    },
+    "units": {
+      "mae": "EUR/MWh",
+      "rmse": "EUR/MWh",
+      "bias": "EUR/MWh",
+      "spread_mae": "EUR/MWh"
+    }
+  },
+  "datasets": {
+    "zone_nodes_hourly": "cutoff_audit_v1",
+    "zone_edges_hourly": "v1.0",
+    "zone_features_hourly": "cutoff_heatwave_v1",
+    "constraints_hourly": "v1.0",
+    "constraint_catalog": "v1.0",
+    "entsoe_wind_solar_forecast": "v1.0",
+    "entsoe_generation_outages": "v1.0",
+    "morning_weather_gfs": "v1.1"
+  },
+  "ran_at": "2026-12-07T23:04:55+00:00"
+}

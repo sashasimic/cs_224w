@@ -2,6 +2,8 @@
 
 A graph neural network for European day-ahead electricity prices. Stanford CS224W, Fall 2026.
 
+This branch archives the [heatwave forecasting experiment](docs/HEATWAVE_EXPERIMENT.md) and its saved results.
+
 ## The project in short
 
 **Task.** At 10:00 UTC on day D-1, before the day-ahead auction closes at noon, forecast the 24 hourly prices of day D for 45 European bidding zones (the price areas of the market, mostly whole countries). Every input must be known at that cutoff.

@@ -1,0 +1,406 @@
+{
+  "years": [
+    2022,
+    2026
+  ],
+  "months": [
+    5,
+    9
+  ],
+  "evening_brussels_hours_start_end_exclusive": [
+    17,
+    22
+  ],
+  "temperature_reference_years": [
+    2010,
+    2020
+  ],
+  "nonoverlapping_calendar_block_days": 14,
+  "priced_zone_days": 32555,
+  "priced_zones": 43,
+  "heatwave_zone_days": 3682,
+  "heatwave_evening_zone_hours": 18410,
+  "zone_heatwave_episodes": 703,
+  "unique_delivery_days_with_heatwave": 582,
+  "by_year": [
+    {
+      "year": 2022,
+      "zone_days": 618,
+      "zone_episodes": 125
+    },
+    {
+      "year": 2023,
+      "zone_days": 613,
+      "zone_episodes": 129
+    },
+    {
+      "year": 2024,
+      "zone_days": 836,
+      "zone_episodes": 157
+    },
+    {
+      "year": 2025,
+      "zone_days": 662,
+      "zone_episodes": 136
+    },
+    {
+      "year": 2026,
+      "zone_days": 953,
+      "zone_episodes": 156
+    }
+  ],
+  "price": {
+    "evening": {
+      "n_zone_days": 32555,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": 26.137643777896066,
+          "ci95": [
+            18.024608947968236,
+            34.2506786078239
+          ]
+        }
+      }
+    },
+    "all_hours": {
+      "n_zone_days": 32555,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": 11.569596926088137,
+          "ci95": [
+            7.645777215211339,
+            15.493416636964934
+          ]
+        }
+      }
+    },
+    "evening_excluding_2022": {
+      "n_zone_days": 26282,
+      "time_blocks": 48,
+      "coefficients": {
+        "heatwave": {
+          "estimate": 25.550011371522075,
+          "ci95": [
+            16.952589318270135,
+            34.147433424774015
+          ]
+        }
+      }
+    },
+    "evening_heat_intensity": {
+      "n_zone_days": 32569,
+      "time_blocks": 60,
+      "coefficients": {
+        "degrees_above": {
+          "estimate": 8.462908591785641,
+          "ci95": [
+            5.731928029057238,
+            11.193889154514045
+          ]
+        }
+      }
+    },
+    "evening_with_renewables": {
+      "n_zone_days": 32555,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": 21.014894304883732,
+          "ci95": [
+            13.002254923486424,
+            29.02753368628104
+          ]
+        },
+        "wind": {
+          "estimate": -103.07550973803414,
+          "ci95": [
+            -121.8228295030869,
+            -84.32818997298139
+          ]
+        },
+        "solar": {
+          "estimate": -24.402473930670897,
+          "ci95": [
+            -74.70780456748815,
+            25.902856706146363
+          ]
+        }
+      }
+    },
+    "evening_heat_and_calm": {
+      "n_zone_days": 32555,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": 28.675797243664025,
+          "ci95": [
+            19.662659450304922,
+            37.68893503702313
+          ]
+        },
+        "low_wind": {
+          "estimate": 23.550587482573075,
+          "ci95": [
+            19.09300379718916,
+            28.00817116795699
+          ]
+        },
+        "heatwave_x_low_wind": {
+          "estimate": -15.071252728395418,
+          "ci95": [
+            -20.764217760620923,
+            -9.378287696169913
+          ]
+        }
+      }
+    }
+  },
+  "wind": {
+    "zone_days": 32555,
+    "temperature_wind_correlation": -0.305233879060674,
+    "adjusted_temperature_wind_correlation": -0.2532811709138976,
+    "heatwave_mean_wind_cf": 0.12143148481845856,
+    "other_mean_wind_cf": 0.19620059430599213,
+    "heatwave_low_wind_fraction": 0.3533405757740358,
+    "other_low_wind_fraction": 0.23977418349322896,
+    "conditional_wind_cf_difference": {
+      "n_zone_days": 32555,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": -0.05648013040936117,
+          "ci95": [
+            -0.06684360744207887,
+            -0.046116653376643474
+          ]
+        }
+      }
+    }
+  },
+  "wind_forecast_diagnostic": {
+    "zone_days": 34409,
+    "forecast_tmax_wind_speed_correlation": -0.31533050376165067,
+    "adjusted_forecast_tmax_wind_speed_correlation": -0.2463105294650956,
+    "conditional_forecast_wind_speed_difference_ms": {
+      "n_zone_days": 34409,
+      "time_blocks": 60,
+      "coefficients": {
+        "heatwave": {
+          "estimate": -0.527587669391261,
+          "ci95": [
+            -0.6430825163349989,
+            -0.4120928224475231
+          ]
+        }
+      }
+    },
+    "forecast_tmax_error_by_observed_heatwave": {
+      "heatwave_days": {
+        "zone_days": 3905,
+        "tmax_mae_c": 1.6196748573256068,
+        "tmax_bias_c": 0.5997659178966074
+      },
+      "other_days": {
+        "zone_days": 30504,
+        "tmax_mae_c": 1.2992369205530638,
+        "tmax_bias_c": 0.05833291102015998
+      }
+    }
+  },
+  "hourly_price_association": [
+    {
+      "brussels_hour": 0,
+      "estimate": 6.466489248026709,
+      "ci95": [
+        3.693967748921785,
+        9.239010747131633
+      ]
+    },
+    {
+      "brussels_hour": 1,
+      "estimate": 6.42510265784908,
+      "ci95": [
+        4.098633825764251,
+        8.751571489933909
+      ]
+    },
+    {
+      "brussels_hour": 2,
+      "estimate": 6.757824018187244,
+      "ci95": [
+        4.6284241032933195,
+        8.887223933081168
+      ]
+    },
+    {
+      "brussels_hour": 3,
+      "estimate": 6.387182804616152,
+      "ci95": [
+        4.190735428769678,
+        8.583630180462626
+      ]
+    },
+    {
+      "brussels_hour": 4,
+      "estimate": 6.330871786774863,
+      "ci95": [
+        3.89103037721258,
+        8.770713196337146
+      ]
+    },
+    {
+      "brussels_hour": 5,
+      "estimate": 5.8205221901231035,
+      "ci95": [
+        3.3465187160767984,
+        8.29452566416941
+      ]
+    },
+    {
+      "brussels_hour": 6,
+      "estimate": 5.281792966370868,
+      "ci95": [
+        2.5180891372577188,
+        8.045496795484016
+      ]
+    },
+    {
+      "brussels_hour": 7,
+      "estimate": 4.407325587193202,
+      "ci95": [
+        0.7684478532943877,
+        8.046203321092015
+      ]
+    },
+    {
+      "brussels_hour": 8,
+      "estimate": 4.552844148272322,
+      "ci95": [
+        0.6899645707653912,
+        8.415723725779252
+      ]
+    },
+    {
+      "brussels_hour": 9,
+      "estimate": 6.3422576806070605,
+      "ci95": [
+        2.095541198763277,
+        10.588974162450844
+      ]
+    },
+    {
+      "brussels_hour": 10,
+      "estimate": 7.365649252562036,
+      "ci95": [
+        2.8091689750960764,
+        11.922129530027995
+      ]
+    },
+    {
+      "brussels_hour": 11,
+      "estimate": 6.635890810652291,
+      "ci95": [
+        2.172585429035805,
+        11.099196192268778
+      ]
+    },
+    {
+      "brussels_hour": 12,
+      "estimate": 6.97503911995785,
+      "ci95": [
+        2.6623788610449646,
+        11.287699378870734
+      ]
+    },
+    {
+      "brussels_hour": 13,
+      "estimate": 8.191126069218578,
+      "ci95": [
+        3.7451779089146555,
+        12.6370742295225
+      ]
+    },
+    {
+      "brussels_hour": 14,
+      "estimate": 10.438464410945164,
+      "ci95": [
+        5.6021757841874695,
+        15.274753037702858
+      ]
+    },
+    {
+      "brussels_hour": 15,
+      "estimate": 12.758195527754811,
+      "ci95": [
+        7.810260553534108,
+        17.706130501975515
+      ]
+    },
+    {
+      "brussels_hour": 16,
+      "estimate": 13.550404571652853,
+      "ci95": [
+        8.421443704744036,
+        18.67936543856167
+      ]
+    },
+    {
+      "brussels_hour": 17,
+      "estimate": 18.573516277250796,
+      "ci95": [
+        9.773576428253502,
+        27.37345612624809
+      ]
+    },
+    {
+      "brussels_hour": 18,
+      "estimate": 25.025053355800537,
+      "ci95": [
+        17.196068295304094,
+        32.85403841629698
+      ]
+    },
+    {
+      "brussels_hour": 19,
+      "estimate": 32.84850834749815,
+      "ci95": [
+        22.466266645857402,
+        43.23075004913889
+      ]
+    },
+    {
+      "brussels_hour": 20,
+      "estimate": 31.41548869548818,
+      "ci95": [
+        21.087780027850403,
+        41.74319736312596
+      ]
+    },
+    {
+      "brussels_hour": 21,
+      "estimate": 22.825652300597337,
+      "ci95": [
+        13.90102978262818,
+        31.750274818566496
+      ]
+    },
+    {
+      "brussels_hour": 22,
+      "estimate": 13.555253484685133,
+      "ci95": [
+        8.10940517059926,
+        19.001101798771007
+      ]
+    },
+    {
+      "brussels_hour": 23,
+      "estimate": 8.739870914031009,
+      "ci95": [
+        4.251067405594511,
+        13.228674422467506
+      ]
+    }
+  ]
+}
