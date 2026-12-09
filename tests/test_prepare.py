@@ -21,6 +21,8 @@ def prepared(tmp_path, monkeypatch):
 
 
 def test_prepared_arrays_equal_a_fresh_build(prepared):
+    """The arrays saved in prepared/ (the samples, last week's price, the model inputs and the input scaling) are
+    exactly what the data code builds from scratch."""
     for split in ("train", "val"):
         split_samples = samples.build(split, ZONES)
         saved = prepared["splits"][split]
@@ -41,7 +43,9 @@ def test_prepared_arrays_equal_a_fresh_build(prepared):
 
 
 def test_prepared_data_is_read_back_not_rebuilt(prepared, monkeypatch):
+    """A second load of the same config reads the folder on disk; building the data again fails the test."""
     def fail(cfg):
+        """Stands in for prepare.prepare: fails the test if it is called."""
         raise AssertionError("the prepared data was built again although it is on disk and up to date")
     monkeypatch.setattr(prepare, "prepare", fail)
 
@@ -50,6 +54,8 @@ def test_prepared_data_is_read_back_not_rebuilt(prepared, monkeypatch):
 
 
 def test_a_config_change_gives_a_new_folder(prepared):
+    """Changing a setting the data depends on (history_window, fit_splits) gives a new folder name, so old arrays are
+    never read by mistake; a setting that does not change the data (epochs) keeps the same folder."""
     folder_name = prepared["folder"].name
     assert prepare.describe({**CONFIG, "history_window": 24})[0] != folder_name
     assert prepare.describe({**CONFIG, "fit_splits": ["pretrain", "train"]})[0] != folder_name

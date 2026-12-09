@@ -19,6 +19,8 @@ def _days(first: str, count: int) -> list[str]:
 
 
 def test_schedule_updates_only_on_days_before_the_month():
+    """Over six months the plan forecasts every eval day once, in order. The first month uses the first fit as it is;
+    every later month first trains on exactly the 730 days before it, ending the day before the month starts."""
     days = _days("2022-01-01", 1000)                               # to 2024-09-26
     last_fit_day = days.index("2024-03-31")
     eval_days = np.arange(last_fit_day + 1, len(days))             # April 2024 onwards
@@ -38,6 +40,8 @@ def test_schedule_updates_only_on_days_before_the_month():
 
 
 def test_schedule_window_is_cut_at_the_first_day_and_skips_missing_days():
+    """When there are fewer than 730 days of data, the window starts at the first day; a day missing from the data is
+    skipped, not filled."""
     days = [day for day in _days("2024-01-01", 120) if day != "2024-03-15"]       # one day missing from the table
     last_fit_day = days.index("2024-02-29")
     plan = rolling.schedule(days, np.arange(last_fit_day + 1, len(days)), last_fit_day, window_days=730)
@@ -50,6 +54,8 @@ def test_schedule_window_is_cut_at_the_first_day_and_skips_missing_days():
 
 
 def test_config_defaults_and_unknown_keys():
+    """Fine-tuning is off unless the config asks for it; rolling: true gives the defaults, which a config can override;
+    an unknown key or an impossible value is an error instead of being ignored."""
     assert rolling.config({}) is None and rolling.config({"rolling": False}) is None
     assert rolling.config({"rolling": True}) == {"window_days": 730, "epochs": 2, "lr": 1e-4, "weight_decay": 0.0}
     assert rolling.config({"rolling": {"epochs": 4}, "weight_decay": 0.1})["epochs"] == 4
@@ -86,6 +92,9 @@ def _forecast(model: nn.Module, data: dict[str, torch.Tensor]) -> np.ndarray:
 
 
 def test_roll_forecasts_each_month_with_the_weights_it_has_then():
+    """With a tiny model: at a learning rate of 0 the fine-tuning changes nothing. At a real learning rate the first
+    month keeps the first fit's forecast, later months use the updated weights, and the model ends with the weights of
+    the last update."""
     days = _days("2024-01-01", 152)                                # January to May 2024
     data = _tiny_data(len(days))
     last_fit_day = days.index("2024-02-29")

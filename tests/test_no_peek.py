@@ -23,6 +23,9 @@ ONE_HOUR = samples.ONE_HOUR_NS
 
 
 def test_price_inputs_never_come_from_day_d() -> None:
+    """Yesterday's price (price_lag24) of every hour of day D is read from before day D. The trap is the 25-hour day:
+    there, 24 hours before the last hour is still day D, so that hour must take the last price of D-1 instead.
+    Last week's price (price_lag168) is always before day D."""
     split_samples = samples.build(SPLIT, ZONES)
     lag24 = samples.day_inputs(split_samples, ["price_lag24"])[:, :, 0]
     hours = split_samples.hours
@@ -56,6 +59,8 @@ def test_price_inputs_never_come_from_day_d() -> None:
 
 
 def test_history_ends_at_cutoff_and_longer_window_only_adds_older_hours() -> None:
+    """The history the GRU reads ends exactly at the cutoff hour (D-1, 10:00 UTC), and a two-week window is the one-week
+    window with older hours added in front. The price itself is not a history column, only its lags are inputs."""
     split_samples = samples.build(SPLIT, ZONES)
     one_week = samples.history(split_samples, features.HISTORY, 168)
     two_weeks = samples.history(split_samples, features.HISTORY, 336)
@@ -76,6 +81,9 @@ def test_history_ends_at_cutoff_and_longer_window_only_adds_older_hours() -> Non
 
 
 def test_cross_hour_layer_carries_only_known_columns() -> None:
+    """A ZoneGAT with random weights: changing a column outside KNOWN_AT_CUTOFF (the lag-24 weather) at hour 20 changes
+    only the forecast of hour 20, while changing the known columns at hour 20 also changes other hours, through the hour
+    mixer. So information moves between hours only through columns known at the cutoff."""
     torch.manual_seed(0)
     columns = features.FEATURE_SETS["own"]
     known = [position for position, column in enumerate(columns) if column in features.KNOWN_AT_CUTOFF]
@@ -104,6 +112,8 @@ def test_cross_hour_layer_carries_only_known_columns() -> None:
 
 
 def test_known_at_cutoff_list_is_clean() -> None:
+    """KNOWN_AT_CUTOFF holds no outcome and no perfect weather, its only 24-hour lag is yesterday's price, and all its
+    columns are in the base input set."""
     unsafe = [column for column in features.KNOWN_AT_CUTOFF if column in features.OUTCOMES or column in features.WEATHER_PERFECT]
     assert not unsafe
     assert [column for column in features.KNOWN_AT_CUTOFF if column.endswith("_lag24")] == ["price_lag24"]

@@ -30,6 +30,9 @@ def _stored(columns: list[str]) -> dict[str, pd.Series]:
 
 
 def test_day_inputs_return_the_stored_values_and_the_flags() -> None:
+    """On 2024-07-10 France's wind, solar and weather inputs are the stored values, and the has: flags match which zones
+    publish a forecast (France both, CZ solar only, GB none since 2021). The morning weather is there for France and
+    Austria."""
     zones = ["FR", "CZ", "GB", "AT"]
     split_samples = samples.build("val", zones)
     columns = features.day_d_columns(BEST)
@@ -56,6 +59,7 @@ def test_day_inputs_return_the_stored_values_and_the_flags() -> None:
 
 
 def test_lag24_columns_are_the_plain_columns_of_24_hours_earlier() -> None:
+    """For Spain, every _lag24 wind and solar column is the plain column shifted by 24 hours."""
     table = tables.nodes()
     spain = (table.zone == "ES").to_numpy()
     assert (np.diff(table.ts_utc[spain].astype("int64").to_numpy()) == ONE_HOUR).all()   # one zone: consecutive hours
@@ -68,6 +72,8 @@ def test_lag24_columns_are_the_plain_columns_of_24_hours_earlier() -> None:
 
 
 def test_the_25_hour_day_does_not_read_day_d() -> None:
+    """On France's 25-hour day, the last hour of every _lag24 wind and solar column repeats the hour before, instead of
+    reading a value of day D."""
     split_samples = samples.build("val", ["FR"])                                # val holds 2024-10-27
     columns = features.day_d_columns(BEST)
     inputs = samples.day_inputs(split_samples, columns)
@@ -80,6 +86,10 @@ def test_the_25_hour_day_does_not_read_day_d() -> None:
 
 
 def test_input_sets_and_cutoff_lists() -> None:
+    """The best model's input set has no duplicate, no outcome and not the ENTSO-E wind and solar forecast of the
+    delivery hour (most zones publish it after the cutoff), only its day-old copy (_lag24). These columns are not in the
+    strict KNOWN_AT_CUTOFF list, but the hour mixer's ENGINEERED_AT_CUTOFF list holds them all. The _lag24 columns get
+    the 25-hour-day fix; the GFS columns are forecasts of the hour itself, not lags, so they do not need it."""
     columns = features.day_d_columns(BEST)                                      # raises on an outcome of day D
     assert len(columns) == len(set(columns))
     assert not set(columns) & set(features.WINDSOLAR)                           # no forecast of the delivery hour

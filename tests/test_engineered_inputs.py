@@ -24,6 +24,7 @@ ONE_HOUR = samples.ONE_HOUR_NS
 
 
 def _samples() -> samples.Samples:
+    """The samples of the test zones in the validation split."""
     return samples.build(SPLIT, ZONES)
 
 
@@ -42,6 +43,9 @@ def _sample_row(split_samples: samples.Samples, zone: str, day: str) -> int:
 
 
 def test_inputs_are_the_table_values_on_an_ordinary_day() -> None:
+    """On an ordinary day (France, 2024-07-10) every engineered input is the zone table's value of the same hour, and the
+    has: flags say whether a value exists (France is a Core zone with constraint data, Spain is not). The base inputs
+    go through the same code and are unchanged. This catches inputs read from the wrong hour or zone."""
     split_samples = _samples()
     inputs = samples.day_inputs(split_samples, ALL_COLUMNS)
     france = _sample_row(split_samples, "FR", "2024-07-10")
@@ -70,6 +74,9 @@ def test_inputs_are_the_table_values_on_an_ordinary_day() -> None:
 
 
 def test_asof_weather_was_observed_by_the_cutoff() -> None:
+    """The cutoff-safe weather (_asof columns) is the observation of 24 hours earlier when that hour was over by the
+    cutoff, else of 48 hours earlier. Without the 48-hour fallback, the afternoon hours of day D would read weather
+    observed on the afternoon of D-1, after the 10:00 UTC cutoff."""
     split_samples = _samples()
     inputs = samples.day_inputs(split_samples, features.WEATHER_ASOF)
     delivery_day = pd.DatetimeIndex(pd.to_datetime(split_samples.day, utc=True))
@@ -90,6 +97,9 @@ def test_asof_weather_was_observed_by_the_cutoff() -> None:
 
 
 def test_lag24_columns_do_not_read_day_d_on_the_25_hour_day() -> None:
+    """On the 25-hour day (2024-10-27), 24 hours before the last hour is still inside day D, so every 24-hour-lag column
+    must take the previous hour's value there. The test also shows that the table's own value in that hour is a value of
+    day D, so reading it would be a leak."""
     split_samples = _samples()
     columns = features.LAG24_COLUMNS + [features.HAS + features.JAO_EXPOSURE_LAG24[0]]
     inputs = samples.day_inputs(split_samples, columns)
@@ -111,6 +121,9 @@ def test_lag24_columns_do_not_read_day_d_on_the_25_hour_day() -> None:
 
 
 def test_yesterdays_price_statistics_use_only_prices_before_day_d() -> None:
+    """Yesterday's price mean, minimum, maximum and standard deviation come from the prices of D-1 only, one value for
+    the whole day. On the 25-hour day the table's stored value includes a price of day D itself, so the code recomputes
+    it from the 24 hours of D-1."""
     split_samples = _samples()
     inputs = samples.day_inputs(split_samples, ["price_lag24"] + features.PRICE_D1)
 
@@ -143,6 +156,7 @@ def test_yesterdays_price_statistics_use_only_prices_before_day_d() -> None:
 
 
 def test_lagged_exposure_is_the_exposure_24_hours_earlier() -> None:
+    """The lagged constraint exposure (JAO) is the table's exposure of the same hour one day earlier."""
     split_samples = _samples()
     inputs = samples.day_inputs(split_samples, features.JAO_EXPOSURE_LAG24)
     france = _sample_row(split_samples, "FR", "2024-07-10")
@@ -154,6 +168,9 @@ def test_lagged_exposure_is_the_exposure_24_hours_earlier() -> None:
 
 
 def test_cross_hour_list_is_clean() -> None:
+    """The hour mixer passes information between the hours of day D, so a value observed after the cutoff in a later
+    hour could leak into an earlier one. Its columns (KNOWN_AT_CUTOFF and ENGINEERED_AT_CUTOFF) hold no outcome, no
+    perfect weather and no 24-hour-lag weather, and they include every column of the best model's input set."""
     readable = features.KNOWN_AT_CUTOFF + features.ENGINEERED_AT_CUTOFF
     lag24_weather = {column for column in features.OWN if column.endswith("_lag24") and not column.startswith("price")}
     unsafe = set(features.OUTCOMES) | set(features.WEATHER_PERFECT) | lag24_weather

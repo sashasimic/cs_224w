@@ -20,7 +20,7 @@ Where it goes: prepared/<name>/ holds one <split>.npz per split, scaling.npz (ne
 How a run finds its prepared data: the folder name is made from everything the arrays depend on: the model
 family, the config keys that choose the inputs (the model file's PREPARE_KEYS, e.g. feature_set and
 history_window), the zones, the training splits, the split dates, the checksums of the dataset files and the code
-that builds the arrays. Runs that agree on all of these get the same name and share the folder (the 13 runs on
+that builds the arrays. Runs that agree on all of these get the same name and share the folder (the 11 runs on
 main use 5 folders). Change any of them, e.g. a longer history_window or a new dataset version, and the name
 changes, so the data is prepared again instead of reading old arrays.
 """
