@@ -157,22 +157,45 @@ MAE is the mean absolute error in EUR/MWh, over all 45 zones. "Relative" is the 
 
 The relative and spread columns of the two ZoneGAT rows are for seed 0. The three fine-tuned seeds' forecasts, averaged, score 14.26 on test.
 
-## Graph controls of the best model (this branch)
+## Graph controls (this branch)
 
-Does the graph help the final model? This branch runs ZoneGAT (seed 0, the best model's settings) on two other graphs, fit once and then fine-tuned every month exactly like `zonegat_seed0_fit` and `zonegat_seed0_finetuned`. Only the graph changes.
+Do the links between zones help? This branch holds every graph control of the project: the same network and training, with only its graph changed. Besides the real interconnector graph (`graph: interconnects`), there are three control graphs:
 
 - **Links off** (`graph: self`): every zone attends only to itself. Same layers and number of weights, but no information passes between zones.
-- **Wrong links** (`graph: wrong`): every real interconnector link is replaced by a link between two zones at least 3 links apart on the real graph, so no zone is linked to a neighbour or a neighbour's neighbour (France, for example, is linked to Croatia, Serbia, Slovakia and zones in Norway and Sweden). Every zone keeps its number of links, and none of the 90 real links is left. It is built by swapping the ends of pairs of links, keeping the swaps that make the links longer ([epgnn/data/graph.py](epgnn/data/graph.py), `rewire_wrong`); [tests/test_graph_controls.py](tests/test_graph_controls.py) checks it.
+- **Links shuffled at random** (`graph: shuffled`): the links are rewired at random; every zone keeps its number of links ([epgnn/data/graph.py](epgnn/data/graph.py), `rewire`).
+- **Wrong links** (`graph: wrong`): every link joins two zones at least 3 links apart on the real graph, so no zone is linked to a neighbour or a neighbour's neighbour (France, for example, is linked to Croatia, Serbia, Slovakia and zones in Norway and Sweden). Every zone keeps its number of links, and none of the 90 real links is left. It is built by swapping the ends of pairs of links and keeping the swaps that make the links longer (`rewire_wrong`).
 
-| ZoneGAT, seed 0 | Fit once: val MAE | Fit once: test MAE | Fine-tuned: val MAE | Fine-tuned: test MAE | Fine-tuned: test spread MAE |
+[tests/test_graph_controls.py](tests/test_graph_controls.py) checks all three. In every control, the 7 inputs that are computed from other zones (the neighbours' and Europe's average price and wind and solar share) still come from the real neighbours; what the controls remove is the learned exchange between zones.
+
+### On the best model: ZoneGAT, seed 0, fit once and fine-tuned
+
+| Graph | Fit once: val MAE | Fit once: test MAE | Fine-tuned: val MAE | Fine-tuned: test MAE | Fine-tuned: test spread MAE |
 |---|---|---|---|---|---|
-| Real links (`zonegat_seed0_fit`, `zonegat_seed0_finetuned`) | 15.29 | 15.37 | 15.04 | **14.52** | 12.67 |
+| Real links (`zonegat_seed0_fit`, `zonegat_seed0_finetuned`, on `main`) | 15.29 | 15.37 | 15.04 | **14.52** | 12.67 |
 | Wrong links (`zonegat_seed0_links_wrong_fit`, `..._finetuned`) | 15.64 | 15.99 | 15.38 | 15.00 | 13.28 |
 | Links off (`zonegat_seed0_links_off_fit`, `..._finetuned`) | 15.86 | 16.15 | 15.62 | 15.24 | 13.20 |
 
-The three seeds of the real-links model differ by about 0.04 fine-tuned (14.52, 14.59, 14.59 on test) and 0.15 fit once, so these differences are well above the seed-to-seed noise. On this model the graph helps: real links beat no links by 0.72 on test, fine-tuned, and beat wrong links by 0.48. Wrong links still do a little better than none. On the baselines' basic inputs, the controls of `baseline_gat` showed no consistent effect.
+A shuffled run of ZoneGAT was started and stopped in favour of the wrong links, which are the harder test.
 
-To reproduce (one thread, as these runs were made):
+### On the GAT baseline: `baseline_gat`, the baselines' 11 inputs, fit once
+
+| Graph | Val MAE | Test MAE | Test spread MAE |
+|---|---|---|---|
+| Real links (`baseline_gat`, on `main`) | 17.43 | 19.00 | 14.35 |
+| Links off (`baseline_gat_links_off`) | 17.91 | 18.65 | 14.23 |
+| Links shuffled at random (`baseline_gat_links_shuffled`) | 17.91 | 18.66 | 14.29 |
+
+These two controls were on `main` until 9 Dec 2026 and now live only on this branch (they were first run as `c3_gat_hourmix_self` and `c3_gat_hourmix_shuffled`).
+
+### What they show
+
+- **On the best model the graph helps.** Real links beat no links by 0.72 on test, fine-tuned, and beat wrong links by 0.48. The three seeds of the real-links model differ by about 0.07 fine-tuned (14.52, 14.59, 14.59 on test) and 0.3 fit once, so these differences are well above the seed-to-seed noise.
+- **Wrong partners still beat none on the overall error** (by 0.24 fine-tuned), but not on the spreads between linked zones, where no links is 0.08 better than wrong links.
+- **On the GAT baseline the links did not help on test.** Real links won on validation (17.43 against 17.91) but lost on test (19.00 against 18.65 and 18.66). With the best model's 50 inputs and monthly fine-tuning, the links pay off; why they do not with the basic inputs was not tested.
+
+### To reproduce
+
+One thread, as these runs were made:
 
 ```bash
 export OMP_NUM_THREADS=1
@@ -180,13 +203,15 @@ python -m epgnn.run configs/experiments/zonegat_seed0_links_wrong_fit.yaml      
 python -m epgnn.run configs/experiments/zonegat_seed0_links_wrong_finetuned.yaml  # about 75 minutes; needs the fit
 python -m epgnn.run configs/experiments/zonegat_seed0_links_off_fit.yaml
 python -m epgnn.run configs/experiments/zonegat_seed0_links_off_finetuned.yaml
+python -m epgnn.run configs/experiments/baseline_gat_links_off.yaml
+python -m epgnn.run configs/experiments/baseline_gat_links_shuffled.yaml
 ```
 
-The runs were made on 8 and 9 Dec 2026 with the code of `main` at `8ebfb26` plus this branch's graph option, which was then called `far`; the two wrong-links result files keep that name in `renamed_from`. After the rename the code builds exactly the same graph, and the saved weights reproduce the saved forecasts.
+The four ZoneGAT controls were run on 8 and 9 Dec 2026 with the code of `main` at `8ebfb26` plus this branch's wrong graph, which was then called `far`; the two wrong-links result files keep that name in `renamed_from`. After the rename the code builds exactly the same graph, and the saved weights reproduce the saved forecasts. Their saved forecasts and weights are in the bucket backup `model_runs` v1.7; those of the two GAT-baseline controls in v1.5 (saved before the code rework of 8 Dec, so their weights use the old layer names).
 
 ## Experiments on other branches
 
-`main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
+`main` holds only the final model and the baselines. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
 
 | Branch | What was tried |
 |---|---|
@@ -198,7 +223,7 @@ The runs were made on 8 and 9 Dec 2026 with the code of `main` at `8ebfb26` plus
 | `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries |
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
-| `experiments_bestmodel_graph_controls` | ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned: links switched off, and wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links) |
+| `experiments_bestmodel_graph_controls` | Graph controls, to test whether the links help: ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned, with the links switched off and with wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links); and the GAT baseline with its links switched off or rewired at random (until 9 Dec on `main`) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
 
 ## Detailed code structure
