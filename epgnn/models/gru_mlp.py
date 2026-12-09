@@ -1,15 +1,16 @@
 """baseline_gru_mlp: a GRU and an MLP for each zone, with no graph.
 
-This is ZoneGAT without message passing. It has the same history encoder and the same inputs, but the zones never
-talk to each other. Comparing it with baseline_gat shows what the graph adds, and comparing it with the XGBoost
-baselines shows what a neural sequence model adds over trees.
+It has the same history encoder as ZoneGAT, but no hour mixer and no message passing: the hours of a day and the
+zones never share information. It reads the same 11 basic inputs as baseline_gat, so comparing the two shows what
+the GAT network adds (the hour mixer and the message passing), and comparing it with the XGBoost baselines shows
+what a neural sequence model adds over trees.
 
 For each zone and delivery day D:
   1. a GRU reads the zone's last 168 hours up to the cutoff (D-1 10:00 UTC) and sums them up in one vector
   2. for every hour of day D, an MLP reads [that week summary, the hour's inputs known at the cutoff]
-  3. the MLP predicts the change from last week's price in that hour, in asinh units (epgnn/data/scaling.py)
-The loss is the same as ZoneGAT's: L1 on the change plus L1 on the spreads between linked zones
-(epgnn/training/loss.py).
+  3. the MLP predicts the change from the base price in that hour (last week's price, or yesterday's if that is
+     missing), in asinh units (epgnn/data/scaling.py)
+The loss is the same as ZoneGAT's: L1 on the change plus a spread term between linked zones (epgnn/training/loss.py).
 
 The data is prepared once by epgnn.prepare (step 2 of the pipeline) with prepare() and prepare_scaling() below,
 in exactly the same way as for ZoneGAT (epgnn/data/tensors.py).

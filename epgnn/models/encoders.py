@@ -7,8 +7,8 @@ class HistoryGRU(nn.Module):
     """Sums up a zone's recent past in one vector.
 
     A GRU reads the zone's last 168 hours (prices, load, weather and flows, up to the cutoff) one hour at a time,
-    oldest first. Its state after the last hour is the summary. In the lecture's terms this is a pre-processing
-    layer: it turns the raw history into part of the node's features.
+    oldest first. Its state after the last hour is the summary. It is a pre-processing layer: it turns the raw
+    history into part of the node's features.
 
     input   (number of zones, 168 hours, history_dim)
     output  (number of zones, hidden_dim)

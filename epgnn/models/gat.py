@@ -16,11 +16,11 @@ The graph
 
 A day has up to 25 hours (the day the clocks go back has 25), so a day is 25 small graphs ("snapshots"), one per
 hour, each with 45 nodes. A training batch of several days is joined into one big graph that holds all its
-snapshots, the way PyG batches many graphs (Colab 2). See batch_snapshots().
+snapshots, the way PyG batches many graphs. See batch_snapshots().
 
 How the model is built
 ----------------------
-We follow the three parts of a GNN from lecture 4 (the GNN design space) and Colabs 2-4.
+The model has the three usual parts of a GNN.
 
 1. Pre-processing: build a feature vector (embedding) for every node.
    - history_encoder: a GRU reads the zone's last 168 hours (one week) and sums them up in one vector.
@@ -32,11 +32,14 @@ We follow the three parts of a GNN from lecture 4 (the GNN design space) and Col
 2. Message passing: two GNN layers (GNNLayer) let every zone look at its neighbours across the interconnectors.
    Each layer uses graph attention (GATv2): every zone learns how much to listen to each of its neighbours.
 
-3. Post-processing: an MLP (post_mp) turns every node embedding into one number, the predicted change from last
-   week's price in the same hour (in asinh units, see epgnn/data/scaling.py).
+3. Post-processing: an MLP (post_mp) turns every node embedding into one number, the predicted change from the
+   base price in the same hour: last week's price, or yesterday's if that is missing (in asinh units, see
+   epgnn/data/scaling.py and epgnn/data/tensors.py).
 
-The loss is the L1 error on that change, plus an L1 error on the price differences between linked zones (the
-spreads), see epgnn/training/loss.py. The same network without step 2 is baseline_gru_mlp (models/gru_mlp.py).
+The loss is the L1 error on that change, plus spread_weight times an L1 error on the difference between the changes
+of two linked zones, which stands in for the price difference between them (the spread); see
+epgnn/training/loss.py. baseline_gru_mlp (models/gru_mlp.py) keeps only the history encoder and an MLP: no hour
+mixer and no message passing.
 
 Graph controls: the same network with its links switched off, rewired at random or rewired to join distant zones,
 which test whether the links help, are on branch experiments_bestmodel_graph_controls.
@@ -67,7 +70,7 @@ Config keys
   rolling        monthly fine-tuning settings (off by default)
   init_from      name of an earlier run: load its weights (runs/<run>/model.pt) instead of fitting
 and the keys of gru_mlp: feature_set, history_window, dropout, fit_splits, eval_splits, epochs, lr, patience,
-batch_days, spread_weight, seed, device.
+batch_days, spread_weight, seed, zones, and of the training loop: weight_decay, grad_clip, device.
 """
 import numpy as np
 import torch
@@ -79,10 +82,11 @@ from epgnn.evaluation import metrics
 from epgnn.models.encoders import HistoryGRU
 from epgnn.training import loop, rolling
 
+
 class GNNLayer(nn.Module):
     """One message-passing layer: graph attention over the zone graph, then a small feed-forward network.
 
-    Both parts use layer normalisation, dropout and a skip connection (lecture 4: layer connectivity):
+    Both parts use layer normalisation, dropout and a skip connection:
 
         x = x + Dropout(GATv2Conv(LayerNorm(x), edge_index))    message passing: listen to the neighbours
         x = x + Dropout(FFN(LayerNorm(x)))                       update: transform each node on its own
@@ -92,9 +96,9 @@ class GNNLayer(nn.Module):
         score(v, u)  = a^T LeakyReLU(W_s x_v + W_t x_u)      how relevant neighbour u is for zone v
         alpha(v, u)  = softmax of the scores over all u       attention weights that add up to 1
         message(v)   = sum over u of alpha(v, u) * W_t x_u    the weighted average of the neighbours
-    We use 4 attention heads of 16 numbers each and join them into one vector of 64 (multi-head attention, as in
-    Colab 4). The GAT of Colab 4 puts the LeakyReLU after the vector a; GATv2 puts it before, which lets every zone
-    rank its neighbours in its own way ("dynamic" attention).
+    We use 4 attention heads of 16 numbers each and join them into one vector of 64 (multi-head attention). The
+    original GAT (Velickovic et al. 2018) puts the LeakyReLU after the vector a; GATv2 puts it before, which lets
+    every zone rank its neighbours in its own way ("dynamic" attention).
 
     We use LayerNorm instead of BatchNorm because a batch mixes very different years and zones, and LayerNorm
     behaves the same in training and evaluation.
@@ -134,7 +138,7 @@ class GNNLayer(nn.Module):
 def batch_snapshots(zone_edge_index: torch.Tensor, num_snapshots: int, num_zones: int) -> torch.Tensor:
     """Copy the zone graph once for every (day, hour) snapshot and join the copies into one big graph.
 
-    This is how PyG puts several graphs into one mini-batch (Colab 2, torch_geometric.data.Batch): the graphs are
+    This is how PyG puts several graphs into one mini-batch (torch_geometric.data.Batch): the graphs are
     placed side by side, with no links between them, so one GATv2Conv call handles all of them at once.
 
     In snapshot number s, zone k becomes node s * num_zones + k, so every copy of the links is shifted by
@@ -182,7 +186,7 @@ class ZoneGAT(nn.Module):
         # ---- 2. message passing ----
         self.gnn_layers = nn.ModuleList([GNNLayer(hidden_dim, heads, dropout, ffn_mult) for _ in range(num_layers)])
 
-        # ---- 3. post-processing ("post_mp" as in Colabs 3 and 4): one MLP shared by all zones ----
+        # ---- 3. post-processing (post_mp, the MLP after message passing): one MLP shared by all zones ----
         self.norm_out = nn.LayerNorm(hidden_dim)
         self.post_mp = nn.Sequential(
             nn.Linear(hidden_dim, mlp_hidden_dim),
@@ -200,7 +204,7 @@ class ZoneGAT(nn.Module):
         day_inputs  (days, zones, 25, day_dim)        what we know about each hour of day D
         extra       {"edge_index": the zone graph (2, number of links)}; it also holds the zone pairs of the
                     spread loss, which the model does not use
-        returns     (days, zones, 25)                 the predicted change on last week's price (asinh units)
+        returns     (days, zones, 25)                 the predicted change from the base price (asinh units)
         """
         num_days, num_zones, num_hours, _ = day_inputs.shape
 
@@ -214,8 +218,9 @@ class ZoneGAT(nn.Module):
         x = self.node_encoder(torch.cat([week, day_inputs], dim=-1))
 
         # 1c. The hour mixer lets the hours of one day share information, forwards and backwards in time.
-        #     It only reads inputs known at the cutoff. Hours that do not exist (on 23- and 24-hour days) are
-        #     zero inputs at the end of the day.
+        #     It reads the week summary and only the day-D inputs known at the cutoff. Hours that do not exist (the
+        #     last slots of 23- and 24-hour days) have zeros for their day-D inputs; they only tell the backward
+        #     GRU how long the day is, which is calendar information, not data from after the cutoff.
         mixer_input = torch.cat([week, day_inputs[..., self.mixer_columns]], dim=-1)
         mixer_input = mixer_input.reshape(num_days * num_zones, num_hours, -1)
         mixed, _ = self.hour_mixer(self.hour_mixer_in(mixer_input))

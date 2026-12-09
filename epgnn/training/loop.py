@@ -11,8 +11,8 @@ The tensors are made by epgnn/data/tensors.py.
 A model is any nn.Module with forward(history, day_inputs, extra) -> (days, zones, 25). `extra` holds the tensors
 that every batch shares: the linked zone pairs of the spread loss, and for the GNN the zone graph (edge_index).
 
-fit() works like train() and test() in the course Colabs: one optimiser step per batch, the validation loss after
-every epoch, early stopping, and a copy of the best weights (copy.deepcopy, as in the Colabs).
+fit() is a standard training loop: one optimiser step per batch, the validation loss after every epoch, early
+stopping, and a copy of the best weights (copy.deepcopy).
 """
 import copy
 import time
