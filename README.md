@@ -50,7 +50,7 @@ Every input is known at the cutoff. The list is in [epgnn/data/features.py](epgn
 | `epgnn/training/` | Trains the neural networks: the loss, the training loop with early stopping, and the monthly fine-tuning. |
 | `epgnn/evaluation/` | Scores every forecast in the same way (MAE, RMSE, error relative to persistence, spread error). |
 | `results/` | The scores of every run, one JSON file each. They are in git, so the numbers can be read without running anything. |
-| `tests/` | Automatic checks (pytest): no input comes from after the forecast cutoff, the graph controls work as intended, fine-tuning never trains on the month it forecasts, and prepared data is reused only when it is up to date. |
+| `tests/` | Automatic checks (pytest): no input comes from after the forecast cutoff, fine-tuning never trains on the month it forecasts, and prepared data is reused only when it is up to date. |
 | `docs/` | The model diagram shown in this README (`zonegat.svg`). |
 | `scripts/` | Tools run by hand: downloading and uploading the datasets (`datasets.py`) and two leak audits. |
 | `datasets/` | Step 1 downloads the data tables here. The dataset documentation is in git; the data files are not. |
@@ -107,7 +107,7 @@ This builds, for every split the run uses:
 It saves them in `prepared/<name>/`: one `<split>.npz` per split, `scaling.npz`, and `meta.json`, which records what the arrays were built from.
 
 **When the prepared data is reused.** The folder name is built from everything the arrays depend on: the model family, the config's input settings (feature set and history length; for XGBoost, feature set and neighbours), the zones, the training splits, the split dates, the checksums of the datasets and the code that builds the arrays.
-- Runs that agree on all of these share a folder: the 13 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name.
+- Runs that agree on all of these share a folder: the 11 runs on `main` use 5 folders, about 3.6 GB in all. Seeds, epochs, the network and fine-tuning do not change the name.
 - Changing any of them, for example a longer history or a new dataset version, gives a new name, so the data is prepared again instead of reading old arrays.
 - Old folders are kept; delete `prepared/` at any time. The logic is in `describe` and `load` in [epgnn/prepare.py](epgnn/prepare.py).
 
@@ -126,10 +126,10 @@ Each run trains its model on the training splits, forecasts the validation and t
 
 A ZoneGAT run needs about 10 GB of RAM. A fine-tuned run took about 85 minutes on a laptop, with three running at once.
 
-The saved forecasts and weights of the 13 runs on `main` can be downloaded instead of training:
+The saved forecasts and weights of the runs on `main` can be downloaded instead of training:
 
 ```bash
-scripts/datasets.py pull model_runs@v1.5       # the runs/<run>/ folders of the 13 runs on main
+scripts/datasets.py pull model_runs@v1.5       # the runs/<run>/ folders of the 11 runs on main (and of two later moved off it)
 tar -xf datasets/model_runs_v1.5.tar           # run in the repo root: restores runs/<run>/ (and results/, identical to git)
 ```
 
@@ -150,8 +150,6 @@ MAE is the mean absolute error in EUR/MWh, over all 45 zones. "Relative" is the 
 | `baseline_xgb_neighbours` | XGBoost per zone, plus the neighbours' average inputs | 20.36 | 21.03 | 0.73 | 17.49 |
 | `baseline_gru_mlp` | GRU + MLP per zone, no graph | 20.03 | 20.40 | 0.70 | 15.06 |
 | `baseline_gat` | ZoneGAT's network with the baselines' 11 inputs | 17.43 | 19.00 | 0.65 | 14.35 |
-| `baseline_gat_links_off` | control: `baseline_gat` with the links switched off (each zone attends only to itself) | 17.91 | 18.65 | 0.64 | 14.23 |
-| `baseline_gat_links_shuffled` | control: `baseline_gat` with the links rewired at random | 17.91 | 18.66 | 0.64 | 14.29 |
 | `zonegat_seed{0,1,2}_fit` | ZoneGAT, fit once (seeds 0 / 1 / 2) | 15.29 / 15.25 / 15.24 | 15.37 / 15.67 / 15.44 | 0.53 | 13.27 |
 | `zonegat_seed{0,1,2}_finetuned` | ZoneGAT, fine-tuned every month | 15.04 / 15.12 / 15.08 | **14.52 / 14.59 / 14.59** | 0.50 | 12.67 |
 
@@ -159,7 +157,7 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 
 ## Experiments on other branches
 
-`main` holds only the final model, the baselines and the two graph controls. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
+`main` holds only the final model and the baselines. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
 
 | Branch | What was tried |
 |---|---|
@@ -171,7 +169,7 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 | `experiments_bestmodel_ablations` | ZoneGAT with one input group taken out: without the morning weather, without the wind and solar forecast made one day earlier, and without both that forecast and the constraint summaries |
 | `experiments_architecture` | 1 or 8 attention heads; an output head per zone; a second cross-hour layer, a third graph block, a market-wide virtual node, Laplacian positional encodings with fixed signs |
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
-| `experiments_bestmodel_graph_controls` | ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned: links switched off, and wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links) |
+| `experiments_bestmodel_graph_controls` | Graph controls, to test whether the links help: ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned, with the links switched off and with wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links); and the GAT baseline with its links switched off or rewired at random (until 9 Dec on `main`) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
 
 ## Detailed code structure
@@ -192,7 +190,7 @@ cs_224w/
 │   │   ├── features.py           #   the named input sets, and the cutoff rule: which inputs a forecast may use
 │   │   ├── samples.py            #   one sample per zone and day: the prices to predict, the inputs, the last week
 │   │   ├── scaling.py            #   the target (change from last week's price) and the input scaling
-│   │   ├── graph.py              #   the zone graph over the interconnectors, and its shuffled control
+│   │   ├── graph.py              #   the zone graph over the interconnectors
 │   │   └── tensors.py            #   turns the samples into tensors for the two neural networks
 │   ├── models/                   # one file per model; each has prepare() (step 2) and run() (step 3)
 │   │   ├── persistence.py        #   baseline: last week's price
@@ -213,7 +211,6 @@ cs_224w/
 │   ├── test_no_peek.py           #   no input comes from after the forecast cutoff
 │   ├── test_engineered_inputs.py #   the engineered inputs respect the cutoff too
 │   ├── test_weather_inputs.py    #   so do the wind, solar and weather forecast inputs
-│   ├── test_graph_controls.py    #   the shuffled and links-off graphs work as intended
 │   ├── test_rolling.py           #   fine-tuning never trains on the month it forecasts
 │   └── test_prepare.py           #   prepared data equals a fresh build and is reused only when up to date
 └── scripts/                      # tools run by hand
@@ -233,7 +230,7 @@ cs_224w/
 | `results/` | `python -m epgnn.run` | `<run>.json`: the scores for each split and for parts of it, the full config, the dataset versions and the git commit | yes |
 | `staging/` | a team member, by hand, before uploading a new dataset version | the data files and doc of that version, waiting for `scripts/datasets.py push` (see the team section at the end) | no |
 
-**Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of all 13 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see Step 3).
+**Saved models.** Weights are saved to `runs/<run>/model.pt`. A fine-tuned run starts from its fit's weights (config key `init_from`), checks that it reproduces that fit's forecasts, and saves its final weights as `model_rolled.pt`. XGBoost and persistence save forecasts only. `runs/` is not in git. The `runs/` folders of the 11 runs on `main` are backed up in the bucket as `model_runs` v1.5 (67 MB; see Step 3), together with the two GAT-baseline graph controls that moved to branch `experiments_bestmodel_graph_controls`.
 
 <details>
 <summary>For the team: pushing a new dataset version, giving access</summary>

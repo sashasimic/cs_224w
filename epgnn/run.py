@@ -40,6 +40,8 @@ from epgnn.evaluation import metrics
 # main runs with stops with an error that names the branch with the code, instead of the option being ignored.
 #   {config key: (the value main runs with, the branch that has the code)}
 MOVED = {
+    "graph": ("interconnects", "experiments_bestmodel_graph_controls"),
+    "graph_seed": (None, "experiments_bestmodel_graph_controls"),
     "hour_mixer": ("bigru", "experiments_misc_explorations"),
     "per_zone": (True, "experiments_misc_explorations"),
     "target": ("asinh", "experiments_misc_explorations"),

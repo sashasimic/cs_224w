@@ -4,8 +4,8 @@ What it predicts
 ----------------
 At 10:00 UTC on day D-1, before the day-ahead auction closes, the model forecasts the price of every hour of day D
 in each of the 45 European bidding zones. The project's best model is one configuration of ZoneGAT
-(configs/experiments/zonegat_seed0_fit.yaml, fine-tuned every month in zonegat_seed0_finetuned.yaml). The three
-GAT baselines (baseline_gat, baseline_gat_links_off, baseline_gat_links_shuffled) are other configurations.
+(configs/experiments/zonegat_seed0_fit.yaml, fine-tuned every month in zonegat_seed0_finetuned.yaml). The GAT
+baseline, baseline_gat, is another configuration.
 
 The graph
 ---------
@@ -38,19 +38,14 @@ We follow the three parts of a GNN from lecture 4 (the GNN design space) and Col
 The loss is the L1 error on that change, plus an L1 error on the price differences between linked zones (the
 spreads), see epgnn/training/loss.py. The same network without step 2 is baseline_gru_mlp (models/gru_mlp.py).
 
-Graph controls (config key graph)
----------------------------------
-To check that the links really help, the same network can run on two other graphs:
-  interconnects   the real interconnector graph (ZoneGAT, baseline_gat)
-  shuffled        the links are rewired at random; every zone keeps its number of links (baseline_gat_links_shuffled)
-  self            no links at all: every zone only attends to itself (baseline_gat_links_off). Same layers and
-                  weights as the real graph, so the difference shows the value of the links alone.
+Graph controls: the same network with its links switched off, rewired at random or rewired to join distant zones,
+which test whether the links help, are on branch experiments_bestmodel_graph_controls.
 
 The hour mixer and the cutoff rule (config key mixer_inputs)
 ------------------------------------------------------------
 The hour mixer moves information between the hours of day D. So it must never read a value that is only
 observed after the cutoff, or it could leak, say, the weather of 15:00 into the forecast for 9:00.
-  known   (the GAT baselines) it reads only the columns in epgnn.data.features.KNOWN_AT_CUTOFF
+  known   (baseline_gat) it reads only the columns in epgnn.data.features.KNOWN_AT_CUTOFF
   all     (ZoneGAT) it also reads the engineered columns in features.ENGINEERED_AT_CUTOFF, which are all known
           at the cutoff too (weather that was already observed, yesterday's prices, forecasts published on D-1)
 tests/test_no_peek.py, tests/test_engineered_inputs.py and tests/test_weather_inputs.py check this.
@@ -63,8 +58,6 @@ forecasts are the ones returned. The forecasts of the first fit are kept as runs
 
 Config keys
 -----------
-  graph          "interconnects" (default), "shuffled" or "self"
-  graph_seed     random seed of the shuffled graph (default: the model seed)
   hidden         size of the node embeddings (64)
   heads          attention heads per GNN layer (4)
   layers         number of GNN layers (2)
@@ -85,9 +78,6 @@ from epgnn.data import features, graph, samples, tables, tensors
 from epgnn.evaluation import metrics
 from epgnn.models.encoders import HistoryGRU
 from epgnn.training import loop, rolling
-
-GRAPHS = ("interconnects", "shuffled", "self")
-
 
 class GNNLayer(nn.Module):
     """One message-passing layer: graph attention over the zone graph, then a small feed-forward network.
@@ -247,28 +237,6 @@ class ZoneGAT(nn.Module):
         return out.reshape(num_days, num_hours, num_zones).permute(0, 2, 1)         # (days, zones, hours)
 
 
-def zone_edge_index(cfg: dict, zones: list[str]) -> tuple[torch.Tensor, dict]:
-    """The zone graph chosen by config key graph, as an edge_index (2, number of links) over zone positions,
-    and a few facts about it for the results file."""
-    graph_type = cfg.get("graph", "interconnects")
-    if graph_type not in GRAPHS:
-        raise ValueError(f"unknown graph {graph_type!r}; use one of {GRAPHS}")
-
-    # "self": no links; GATv2Conv adds a self-loop to every zone, so each zone only listens to itself
-    if graph_type == "self":
-        return torch.zeros((2, 0), dtype=torch.long), {}
-
-    real_links = graph.zone_graph(zones)
-    if graph_type == "shuffled":
-        links = graph.zone_graph(zones, shuffled=True, seed=cfg.get("graph_seed", cfg.get("seed", 0)))
-    else:
-        links = real_links
-
-    # how many links the graph shares with the real one (all of them, unless shuffled)
-    shared = set(map(tuple, links.T.tolist())) & set(map(tuple, real_links.T.tolist()))
-    return torch.as_tensor(links), {"links": int(links.shape[1]), "links_shared_with_real_graph": len(shared)}
-
-
 def mixer_columns(cfg: dict, day_columns: list[str]) -> list[int]:
     """Positions of the day-D input columns the hour mixer may read (config key mixer_inputs: known or all)."""
     mixer_inputs = cfg.get("mixer_inputs", "known")
@@ -318,9 +286,9 @@ def run(cfg: dict, data: dict) -> tuple[dict[str, np.ndarray], dict]:
     for name in split_tensors[fit_splits[0]]:
         train_tensors[name] = torch.cat([split_tensors[split][name] for split in fit_splits])
 
-    # 2. The graph, and the tensors every batch shares: the zone graph (for the model) and the linked zone pairs
-    #    (for the spread loss).
-    edge_index, graph_info = zone_edge_index(cfg, zones)
+    # 2. The graph, and the tensors every batch shares: the zone graph over the interconnectors (for the model) and
+    #    the linked zone pairs (for the spread loss).
+    edge_index = torch.as_tensor(graph.zone_graph(zones))
     extra = {"edge_index": edge_index, "spread_pairs": tensors.spread_pairs(zones)}
 
     # 3. The model.
@@ -353,8 +321,7 @@ def run(cfg: dict, data: dict) -> tuple[dict[str, np.ndarray], dict]:
         info = loop.fit(model, train_batches, val_batches, cfg, extra, loop.run_dir(cfg.get("name", "gat")))
 
     info["n_params"] = sum(parameter.numel() for parameter in model.parameters())
-    info["graph"] = cfg.get("graph", "interconnects")
-    info.update(graph_info)
+    info["links"] = int(edge_index.shape[1])
     info["mixer_columns"] = len(model.mixer_columns)
 
     # 5. Forecast every eval split, and turn the model output back into prices.

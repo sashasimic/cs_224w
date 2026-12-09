@@ -8,7 +8,7 @@ persistence  baseline_persistence                         the price one week ear
 xgb          baseline_xgb_zone, baseline_xgb_neighbours  gradient-boosted trees per zone, without and with the
                                                           neighbours' inputs
 gru_mlp      baseline_gru_mlp                             GRU + MLP per zone, no graph
-gat          ZoneGAT (zonegat_*) and the GAT baselines    GRU + GATv2 on the zone graph; the best model is one of its
-             (baseline_gat, _links_off, _links_shuffled)  configurations
+gat          ZoneGAT (zonegat_*) and baseline_gat         GRU + GATv2 on the zone graph; the best model is one of its
+                                                          configurations
 encoders     the GRU history encoder of gru_mlp and gat
 """

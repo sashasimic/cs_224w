@@ -4,7 +4,6 @@
 # inputs of zone_features_hourly, fine-tuned monthly. (Formerly c3_gat_hourmix.)
 model: gat
 feature_set: own
-graph: interconnects
 history_window: 168
 hidden: 64
 mlp_hidden: 128

@@ -4,7 +4,6 @@
 # Fine-tuned every month by zonegat_seed1_finetuned. (Formerly c3_gat_hourmix_feat_jao24_ws24_gfs45_seed1.)
 model: gat
 feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
-graph: interconnects
 history_window: 168
 hidden: 64
 mlp_hidden: 128
