@@ -40,6 +40,7 @@ def config(cfg: dict) -> dict | None:
     if not spec:
         return None
 
+    # the defaults, overridden by whatever the config sets; a misspelled key is an error, not ignored
     settings = dict(DEFAULTS, weight_decay=cfg.get("weight_decay", 0.0))
     if isinstance(spec, dict):
         unknown = set(spec) - set(settings)
@@ -59,6 +60,7 @@ def schedule(days: list[str], eval_positions: np.ndarray, last_fit_day: int,
     `days` are all delivery days in date order ("YYYY-MM-DD"); the other arguments are positions in that list.
     `last_fit_day` is the last day the model has trained on. A month gets an update only when new days have passed
     since the model last trained; the update uses the days of the `window_days` calendar days before the month."""
+    # the evaluation days, and the calendar month ("YYYY-MM") of each
     eval_days = np.unique(eval_positions)
     month_of = np.array([days[i][:7] for i in eval_days])
 
@@ -68,6 +70,8 @@ def schedule(days: list[str], eval_positions: np.ndarray, last_fit_day: int,
         forecast_days = eval_days[month_of == month]
         first_day = int(forecast_days[0])
 
+        # train first only if the model has not seen the days just before this month yet; the window is the
+        # `window_days` calendar days before the month, so it never reaches into the month itself
         train_days = None
         if first_day - 1 > trained_until:
             window_start = (date.fromisoformat(days[first_day]) - timedelta(days=window_days)).isoformat()
@@ -113,6 +117,7 @@ def roll(model: nn.Module, tensors: dict[str, torch.Tensor], days: list[str], ev
     tensors: the scaled tensors of all `days` (fit and eval splits together, in date order).
     Returns the model output (days, zones, 25), NaN on the days that are not forecast, and a log with one entry per
     month. The model keeps its last weights."""
+    # the month-by-month plan, and the model and shared tensors on the device
     dev = loop.device(cfg.get("device"))
     plan = schedule(days, eval_positions, last_fit_day, settings["window_days"])
     extra_on_device = {name: (value.to(dev) if isinstance(value, torch.Tensor) else value) for name, value in extra.items()}
@@ -140,10 +145,12 @@ def roll(model: nn.Module, tensors: dict[str, torch.Tensor], days: list[str], ev
 
         # 2. forecast the month with the current weights
         month_output = loop.predict(model, Gather(tensors, forecast_days, batch_days, shuffle=False), extra, cfg.get("device"))
+        # collect the month's output in one array over all days (NaN on days that are not forecast)
         if output is None:
             output = np.full((len(days), *month_output.shape[1:]), np.nan, dtype="float32")
         output[forecast_days] = month_output
 
+        # 3. log the month: which days were trained on, and the training loss of every pass
         log.append({"month": month, "predict_days": int(len(forecast_days)),
                     "finetune": None if train_days is None else [days[int(train_days[0])], days[int(train_days[-1])]],
                     "finetune_days": 0 if train_days is None else int(len(train_days)),

@@ -10,12 +10,13 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+# the repository folder, and the two places this module reads from
 ROOT = Path(__file__).resolve().parents[2]          # the repo folder (this file is epgnn/data/paths.py)
 MANIFEST = ROOT / "configs" / "datasets.json"
 DATASETS = ROOT / "datasets"
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=1)                                   # read once per process
 def manifest() -> dict:
     """configs/datasets.json: the pinned version and file checksums of every dataset."""
     return json.loads(MANIFEST.read_text())

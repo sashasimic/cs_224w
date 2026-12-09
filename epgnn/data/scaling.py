@@ -41,7 +41,10 @@ class ZScaler:
 
     def fit(self, values: np.ndarray) -> "ZScaler":
         """The mean and standard deviation of every column (the last axis), ignoring NaN."""
+        # one row per (sample, hour), one column per input
         rows = values.reshape(-1, values.shape[-1])
+
+        # missing values are left out; the 1e-6 keeps a column that never changes from dividing by zero
         self.mean = np.nanmean(rows, axis=0)
         self.std = np.nanstd(rows, axis=0) + 1e-6
         return self
@@ -50,4 +53,6 @@ class ZScaler:
         """(values - mean) / std as float32. Missing values become `fill` (0, the column's mean)."""
         assert self.mean is not None and self.std is not None, "fit first"
         scaled = (values - self.mean) / self.std
+
+        # a missing value becomes `fill`; 0 is the column's average after scaling, so it adds no signal
         return np.where(np.isnan(scaled), fill, scaled).astype("float32")

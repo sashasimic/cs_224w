@@ -11,7 +11,7 @@ from epgnn.data.paths import ROOT
 CONFIG = ROOT / "configs" / "splits.json"
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=1)                                   # read once per process
 def _cfg() -> dict:
     """configs/splits.json, read once."""
     return json.loads(CONFIG.read_text())

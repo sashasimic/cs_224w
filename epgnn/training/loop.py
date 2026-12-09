@@ -30,6 +30,8 @@ def device(name: str | None = None) -> torch.device:
     """The device to train on: the config's choice ("cpu", "mps", "cuda") if given, else the fastest available."""
     if name:
         return torch.device(name)
+
+    # otherwise Apple's GPU (mps), then an NVIDIA GPU (cuda), then the CPU; the GAT configs ask for the CPU
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -106,10 +108,12 @@ def fit(model: nn.Module, train_batches: DayBatches, val_batches: DayBatches | N
     print(f"  training on {dev}, {num_params:,} parameters, {len(train_batches)} batches of {train_batches.batch_days} "
           f"days per epoch", flush=True)
 
+    # the model and the shared tensors (the zone graph, the spread pairs) on the training device
     model.to(dev)
     extra = {name: (value.to(dev) if isinstance(value, torch.Tensor) else value) for name, value in extra.items()}
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.get("lr", 1e-3), weight_decay=cfg.get("weight_decay", 0.0))
 
+    # the best validation loss so far, and a copy of the weights that reached it
     best_val_loss = float("inf")
     best_weights = copy.deepcopy(model.state_dict())
     epochs_without_improvement = 0
@@ -138,6 +142,7 @@ def fit(model: nn.Module, train_batches: DayBatches, val_batches: DayBatches | N
             if epochs_without_improvement >= cfg.get("patience", 8):
                 break
 
+    # end with the best weights, not the last ones, and save them
     model.load_state_dict(best_weights)
     if run_dir is not None:
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -152,6 +157,7 @@ def predict(model: nn.Module, batches, extra: dict, dev_name: str | None = None)
     model.to(dev).eval()
     extra = {name: (value.to(dev) if isinstance(value, torch.Tensor) else value) for name, value in extra.items()}
 
+    # no gradients are needed to forecast
     outputs = []
     with torch.no_grad():
         for batch in batches:

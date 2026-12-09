@@ -31,7 +31,10 @@ def _zone_table() -> Path:
 @lru_cache(maxsize=1)
 def nodes() -> pd.DataFrame:
     """The base columns of the zone table (NODE_COLUMNS): one row per (zone, hour), sorted by zone then ts_utc."""
+    # read only the base columns; the table has about 100
     table = pd.read_parquet(_zone_table(), columns=NODE_COLUMNS)
+
+    # every zone's hours in time order: samples.py relies on this order to find a zone's history
     return table.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
 
 
@@ -41,8 +44,11 @@ def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
     the project's feature pipeline (v1.0) plus the wind and solar forecast columns (v1.1), nine generation-outage columns
     (v1.2) and the morning-weather columns (v1.3, ten zones; all 45 from v1.4). The code that computed the last three
     groups is on branches experiments_windsolar and experiments_outages."""
+    # read only the columns asked for, in the same order as nodes()
     table = pd.read_parquet(_zone_table(), columns=["zone", "ts_utc", *cols])
     table = table.sort_values(["zone", "ts_utc"]).reset_index(drop=True)
+
+    # the two must line up row by row, because callers put them side by side
     base = nodes()
     assert len(table) == len(base) and (table.zone == base.zone).all() and (table.ts_utc == base.ts_utc).all(), \
         "engineered columns not in the row order of nodes()"
@@ -52,6 +58,7 @@ def engineered(cols: tuple[str, ...]) -> pd.DataFrame:
 @lru_cache(maxsize=1)
 def edge_pairs() -> pd.DataFrame:
     """The directed interconnector list: distinct (from_zone, to_zone) of zone_edges_hourly, in table order."""
+    # the table has one row per link and hour; only the list of distinct links is needed
     links = pd.read_parquet(dataset_path("zone_edges_hourly", "zone_edges_hourly.parquet"), columns=["from_zone", "to_zone"])
     return links.drop_duplicates().reset_index(drop=True)
 

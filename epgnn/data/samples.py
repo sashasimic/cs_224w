@@ -65,6 +65,7 @@ def build(split: str, zones: list[str] | None = None) -> Samples:
     days = days_of(split)
     zones = zones or tables.zones()
 
+    # the rows of this split's days and zones, each with its hour slot within the day (0 to 24)
     rows = table[table.delivery_date.isin(days) & table.zone.isin(zones)].copy()
     rows["slot"] = _hour_slot(rows)
 
@@ -75,6 +76,7 @@ def build(split: str, zones: list[str] | None = None) -> Samples:
         wide = rows.pivot_table(index=["zone", "delivery_date"], columns="slot", values=column, aggfunc="first")
         return wide.reindex(index).reindex(columns=range(NUM_HOURS))
 
+    # the target prices, which hours have one, and the UTC time of every hour (-1 where the slot is empty)
     price = by_slot("price").to_numpy(dtype="float32")
     has_price = by_slot("has_price").eq(True).to_numpy(dtype=bool)
     rows["time_ns"] = rows.ts_utc.astype("int64")

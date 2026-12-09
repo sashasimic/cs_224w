@@ -28,11 +28,13 @@ def _mae(actual: np.ndarray, forecast: np.ndarray, mask: np.ndarray) -> float:
 def _spreads(split_samples: Samples, prices: np.ndarray, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The price differences of every linked zone pair on every day, among the given sample rows.
     Returns (differences (pairs x days, 25), mask of the hours where both zones have a price)."""
+    # where each (zone, day) sample is, and every interconnector once
     row_of = {(zone, day): i for i, (zone, day) in enumerate(zip(split_samples.zone, split_samples.day))}
     links = tables.edge_pairs()
     links = links[links.from_zone < links.to_zone]               # each interconnector once
     chosen = set(rows.tolist())
 
+    # pair up the two zones of every link on every day, when both samples are among the chosen rows
     rows_a, rows_b = [], []
     for zone_a, zone_b in zip(links.from_zone, links.to_zone):
         for day in np.unique(split_samples.day[rows]):
@@ -42,6 +44,7 @@ def _spreads(split_samples: Samples, prices: np.ndarray, rows: np.ndarray) -> tu
             rows_a.append(row_a)
             rows_b.append(row_b)
 
+    # the price difference of each pair, hour by hour; an hour counts only where both zones have a price
     rows_a, rows_b = np.array(rows_a, dtype=int), np.array(rows_b, dtype=int)
     if len(rows_a) == 0:
         return np.zeros((0, prices.shape[1])), np.zeros((0, prices.shape[1]), dtype=bool)
@@ -50,9 +53,11 @@ def _spreads(split_samples: Samples, prices: np.ndarray, rows: np.ndarray) -> tu
 
 def _scores(split_samples: Samples, forecast: np.ndarray, persistence: np.ndarray, rows: np.ndarray) -> dict:
     """All metrics of the module docstring over the sample rows `rows`."""
+    # only the hours that have a price count
     mask = split_samples.mask[rows]
     actual, predicted, baseline = split_samples.y[rows], forecast[rows], persistence[rows]
 
+    # errors of the forecast, and relative to the persistence forecast on the same hours
     out = {"n_hours": int(mask.sum()), "mae": _mae(actual, predicted, mask)}
     out["rmse"] = float(np.sqrt(((actual[mask] - predicted[mask]) ** 2).mean())) if mask.any() else float("nan")
     out["rel_mae"] = out["mae"] / _mae(actual, baseline, mask) if mask.any() else float("nan")
@@ -78,6 +83,8 @@ def _scores(split_samples: Samples, forecast: np.ndarray, persistence: np.ndarra
 def slices(split_samples: Samples) -> dict[str, np.ndarray]:
     """{slice name: True for the samples in that slice}: all, before and after 2025-10-01, summer, the Core zones,
     and the Iberian price-cap period for Spain and Portugal."""
+    # the market moved to 15-minute prices on 2025-10-01; summer is when solar matters most; the Core zones trade
+    # under flow-based constraints; Spain and Portugal had a gas-price cap from mid-2022 to the end of 2023
     day = pd.to_datetime(split_samples.day)
     zone = split_samples.zone
     core_zones = ["AT", "BE", "CZ", "DE_LU", "FR", "HR", "HU", "NL", "PL", "RO", "SI", "SK"]

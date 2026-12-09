@@ -53,10 +53,12 @@ STAGING = ROOT / "staging"
 # ---------------------------------------------------------------- helpers
 
 def load_manifest():
+    """configs/datasets.json: the bucket, and the pinned version and file checksums of every dataset."""
     return json.loads(MANIFEST.read_text())
 
 
 def save_manifest(m):
+    """Write the manifest back, in the same format."""
     MANIFEST.write_text(json.dumps(m, indent=2) + "\n")
 
 
@@ -70,14 +72,17 @@ def md5_b64(path: Path) -> str:
 
 
 def bucket(m):
+    """The team bucket, with the credentials of `gcloud auth application-default login`."""
     return storage.Client(project=m["project"]).bucket(m["bucket"])
 
 
 def blob_path(name, version, filename):
+    """Where a file is in the bucket: <dataset>/<version>/<file>."""
     return f"{name}/{version}/{filename}"
 
 
 def local_path(version, filename):
+    """Where a file is on disk: the version is added to its name, e.g. datasets/zone_edges_hourly_v1.0.parquet."""
     p = Path(filename)
     return LOCAL / f"{p.stem}_{version}{p.suffix}"
 
@@ -119,11 +124,15 @@ def fetch(b, name, version, files, verify):
     LOCAL.mkdir(exist_ok=True)
     for filename, meta in files.items():
         dest = local_path(version, filename)
+
+        # skip a file already on disk with the right size (and, with --verify, the right checksum)
         if dest.exists() and dest.stat().st_size == meta["size"] and (not verify or md5_b64(dest) == meta["md5"]):
             print(f"  ok      {name}/{version}/{filename}")
             continue
         print(f"  fetch   {name}/{version}/{filename} ...", end="", flush=True)
         b.blob(blob_path(name, version, filename)).download_to_filename(dest)
+
+        # a download that does not match the checksum is deleted, never kept
         got = md5_b64(dest)
         if got != meta["md5"]:
             dest.unlink()
@@ -220,6 +229,7 @@ def update_doc_header(doc, name, version, files, bucket_name):
 # ---------------------------------------------------------------- commands
 
 def cmd_pull(args):
+    """Download datasets: the pinned versions, one dataset, a given version, or the newest in the bucket."""
     m = load_manifest()
     b = bucket(m)
 
@@ -235,6 +245,7 @@ def cmd_pull(args):
         targets = {name: None for name in m["datasets"]}
 
     for name, version in targets.items():
+        # the version to pull: the newest in the bucket (--latest), the one asked for, or the pinned one
         pinned = m["datasets"][name]["version"] if name in m["datasets"] else None
         if args.latest:
             versions = bucket_versions(b, name)
@@ -244,6 +255,7 @@ def cmd_pull(args):
         elif version is None:
             version = pinned
 
+        # the expected files and checksums: from the manifest for the pinned version, else from the bucket
         if version == pinned and not args.latest:
             files = m["datasets"][name]["files"]
         else:
@@ -251,10 +263,12 @@ def cmd_pull(args):
             if not files:
                 sys.exit(f"no files at {name}/{version}/ in the bucket; versions: {bucket_versions(b, name)}")
 
+        # download what is missing or wrong, and with --prune delete other versions on disk
         fetch(b, name, version, files, args.verify)
         if args.prune:
             prune(name, version, files)
 
+        # a version other than the pinned one changes the manifest only with --pin
         if version != pinned:
             if args.pin:
                 m["datasets"][name] = {"version": version, "files": files}
@@ -269,11 +283,15 @@ def cmd_pull(args):
 
 
 def cmd_push(args):
+    """Upload staging/<dataset>/ as a new version, pin it in the manifest, and copy it into datasets/."""
     name, version = args.dataset, args.version
     m = load_manifest()
+
+    # the staged files must be named after the dataset, and the doc must say what changed in this version
     staged = staged_files(name, version)
     doc = staged[f"{name}.md"]
     check_doc(doc, version)
+    # never overwrite a version that is already in the bucket, unless --force
     b = bucket(m)
     if not args.force:
         for filename in staged:
@@ -281,6 +299,7 @@ def cmd_push(args):
                 sys.exit(f"already in bucket: {name}/{version}/{filename} (use --force to overwrite)")
     update_doc_header(doc, name, version, list(staged), m["bucket"])
 
+    # upload, and record each file's checksum and size as the bucket reports them
     files = {}
     for filename, p in staged.items():
         blob = b.blob(blob_path(name, version, filename))
@@ -290,6 +309,7 @@ def cmd_push(args):
         blob.reload()
         files[filename] = {"md5": blob.md5_hash, "size": blob.size}
         print(" done")
+    # pin the new version, and put a copy in datasets/ under its versioned name
     m["datasets"][name] = {"version": version, "files": files}
     save_manifest(m)
 
@@ -304,6 +324,7 @@ def cmd_push(args):
 
 
 def pinned_local_names(m):
+    """The file names in datasets/ of every pinned dataset version."""
     return {local_path(ds["version"], f).name for ds in m["datasets"].values() for f in ds["files"]}
 
 
@@ -350,8 +371,11 @@ def cmd_clean(args):
 
 
 def cmd_status():
+    """Compare the manifest, the files on disk and the bucket."""
     m = load_manifest()
     b = bucket(m)
+
+    # every pinned file: is it on disk with the right size, and is it in the bucket?
     print("manifest:")
     for name, ds in m["datasets"].items():
         for filename, meta in ds["files"].items():
@@ -365,12 +389,14 @@ def cmd_status():
             remote = "ok" if b.blob(blob_path(name, ds["version"], filename)).exists() else "MISSING"
             print(f"  {name:24s} {ds['version']:6s} {filename:46s} local={local:11s} bucket={remote}")
 
+    # every dataset file on disk, and whether it is the pinned version
     print("\non disk (datasets/):")
     current = pinned_local_names(m)
     for p in sorted(LOCAL.glob("*_v*.*")) if LOCAL.exists() else []:
         tag = "<- manifest" if p.name in current else "(other version; `clean` removes)"
         print(f"  {p.name:52s} {tag}")
 
+    # every dataset and version in the bucket, the pinned one marked
     print("\nin bucket:")
     for name in bucket_datasets(b):
         versions = bucket_versions(b, name)
@@ -381,6 +407,7 @@ def cmd_status():
 
 
 def main():
+    """The command line: pull, push, clean or status."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
