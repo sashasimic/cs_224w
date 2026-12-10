@@ -1,0 +1,31 @@
+# On the zones and years of Tschora et al. 2023 (IDA): his 35 zones (CH and GB are scored apart, as he predicts
+# only the other 33), fit on 2016-2018, best epoch on 2019, scored on 2020-2021 (configs/splits.json on this
+# branch). Everything else is the best model's config on main, unchanged.
+# ZoneGAT, seed 2, fine-tuned every month (epgnn.training.rolling): before each month of
+# validation and test, 8 passes at learning rate 0.0001 over the 730 days before it, starting from the weights
+# of tschora_zonegat_seed2_fit (zonegat_seed2_fit on main). (Formerly c3_gat_hourmix_feat_jao24_ws24_gfs45_seed2_rolling_e8.)
+model: gat
+zones: [AT, BE, CH, CZ, DE_LU, DK_1, DK_2, EE, ES, FI, FR, GB, GR, HU, IT_CNOR, IT_CSUD, IT_NORD, IT_SARD,
+        IT_SICI, IT_SUD, LT, LV, NL, NO_1, NO_2, NO_3, NO_4, NO_5, PT, SE_1, SE_2, SE_3, SE_4, SI, SK]
+feature_set: own_asof+engineered+jao_lag24+ws_lag24+gfs
+history_window: 168
+hidden: 64
+mlp_hidden: 128
+heads: 4
+layers: 2
+mixer_inputs: all
+dropout: 0.1
+fit_splits: [pretrain, train]
+eval_splits: [val, test]
+init_from: tschora_zonegat_seed2_fit      # no fit here: the weights of that run
+rolling:
+  window_days: 730
+  epochs: 8
+  lr: 0.0001
+epochs: 50
+lr: 0.001
+patience: 50
+batch_days: 16
+spread_weight: 0.5
+seed: 2
+device: cpu          # sparse graph ops are faster on CPU than on MPS for this size

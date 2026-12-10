@@ -1,9 +1,21 @@
 {
-  "_comment": "Chronological split by delivery day (Brussels time), inclusive. Tables are kept whole; loaders filter by date via epgnn.data.splits. pretrain = ENTSO-E + weather only (CWE era); train/val/test = Core constraints available.",
+  "_comment": "Branch experiments_bestmodel_tschora: the years of Tschora et al. 2023 (IDA). The models fit on 2016-2018 (pretrain and train together), pick their best epoch on 2019 (val) and are scored on 2020-2021 (test), the paper's test years. Delivery days in Brussels time, inclusive.",
   "splits": {
-    "pretrain": ["2016-01-01", "2022-06-08"],
-    "train":    ["2022-06-09", "2024-03-31"],
-    "val":      ["2024-04-01", "2025-03-31"],
-    "test":     ["2025-04-01", "2026-09-30"]
+    "pretrain": [
+      "2016-01-01",
+      "2017-12-31"
+    ],
+    "train": [
+      "2018-01-01",
+      "2018-12-31"
+    ],
+    "val": [
+      "2019-01-01",
+      "2019-12-31"
+    ],
+    "test": [
+      "2020-01-01",
+      "2021-12-31"
+    ]
   }
 }

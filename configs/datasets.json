@@ -16,15 +16,15 @@
       }
     },
     "zone_features_hourly": {
-      "version": "v1.4",
+      "version": "v1.5",
       "files": {
         "zone_features_hourly.md": {
-          "md5": "07wKPc77FPMg+YElICdaTg==",
-          "size": 26149
+          "md5": "B06Ee2ymRo68Rj04LcHOfA==",
+          "size": 27062
         },
         "zone_features_hourly.parquet": {
-          "md5": "LBpVw/f5xh4cq7agYXGTjw==",
-          "size": 754158533
+          "md5": "dzAZdzQFUAJuF9shpgD5GA==",
+          "size": 806479466
         }
       }
     }

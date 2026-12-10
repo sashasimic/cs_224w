@@ -1,0 +1,126 @@
+{
+  "name": "tschora_baseline_persistence",
+  "config": {
+    "model": "persistence",
+    "zones": [
+      "AT",
+      "BE",
+      "CH",
+      "CZ",
+      "DE_LU",
+      "DK_1",
+      "DK_2",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GR",
+      "HU",
+      "IT_CNOR",
+      "IT_CSUD",
+      "IT_NORD",
+      "IT_SARD",
+      "IT_SICI",
+      "IT_SUD",
+      "LT",
+      "LV",
+      "NL",
+      "NO_1",
+      "NO_2",
+      "NO_3",
+      "NO_4",
+      "NO_5",
+      "PT",
+      "SE_1",
+      "SE_2",
+      "SE_3",
+      "SE_4",
+      "SI",
+      "SK"
+    ],
+    "eval_splits": [
+      "val",
+      "test"
+    ],
+    "name": "tschora_baseline_persistence"
+  },
+  "metrics": {
+    "val": {
+      "all": {
+        "n_hours": 306576,
+        "mae": 7.406417369842529,
+        "rmse": 11.951440811157227,
+        "rel_mae": 1.0,
+        "spread_mae": 5.232386112213135,
+        "spread_f1": 0.590977009173343
+      },
+      "pre_2025-10": {
+        "n_hours": 306576,
+        "mae": 7.406417369842529,
+        "rmse": 11.951440811157227,
+        "rel_mae": 1.0,
+        "spread_mae": 5.232386112213135,
+        "spread_f1": 0.590977009173343
+      },
+      "summer": {
+        "n_hours": 77256,
+        "mae": 7.019327163696289,
+        "rmse": 11.883938789367676,
+        "rel_mae": 1.0,
+        "spread_mae": 5.139226913452148,
+        "spread_f1": 0.6438982769653734
+      },
+      "core_zones": {
+        "n_hours": 78840,
+        "mae": 8.653687477111816,
+        "rmse": 13.828080177307129,
+        "rel_mae": 1.0,
+        "spread_mae": 7.292576789855957,
+        "spread_f1": 0.5196065447453015
+      }
+    },
+    "test": {
+      "all": {
+        "n_hours": 605280,
+        "mae": 16.044330596923828,
+        "rmse": 33.10638427734375,
+        "rel_mae": 1.0,
+        "spread_mae": 9.798445701599121,
+        "spread_f1": 0.5964898475374131
+      },
+      "pre_2025-10": {
+        "n_hours": 605280,
+        "mae": 16.044330596923828,
+        "rmse": 33.10638427734375,
+        "rel_mae": 1.0,
+        "spread_mae": 9.798445701599121,
+        "spread_f1": 0.5964898475374131
+      },
+      "summer": {
+        "n_hours": 152352,
+        "mae": 10.171858787536621,
+        "rmse": 16.196319580078125,
+        "rel_mae": 1.0,
+        "spread_mae": 7.134882926940918,
+        "spread_f1": 0.6365376949034537
+      },
+      "core_zones": {
+        "n_hours": 157896,
+        "mae": 17.139930725097656,
+        "rmse": 34.383121490478516,
+        "rel_mae": 1.0,
+        "spread_mae": 10.090173721313477,
+        "spread_f1": 0.43351095240411003
+      }
+    }
+  },
+  "info": {},
+  "datasets": {
+    "zone_edges_hourly": "v1.0",
+    "zone_features_hourly": "v1.5"
+  },
+  "prepared": "persistence-0b098f4797",
+  "git": "ef5043a",
+  "ran_at": "2026-12-10T14:15:14+00:00"
+}

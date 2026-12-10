@@ -1,0 +1,9 @@
+# On the zones and years of Tschora et al. 2023 (IDA): his 35 zones (CH and GB are scored apart, as he predicts
+# only the other 33), fit on 2016-2018, best epoch on 2019, scored on 2020-2021 (configs/splits.json on this
+# branch). Everything else is the persistence config on main, unchanged.
+# Baseline: weekly persistence, the price of the same hour one week earlier. Every run's relative MAE
+# (rel_mae) is measured against it. (Formerly c1_persistence.)
+model: persistence
+zones: [AT, BE, CH, CZ, DE_LU, DK_1, DK_2, EE, ES, FI, FR, GB, GR, HU, IT_CNOR, IT_CSUD, IT_NORD, IT_SARD,
+        IT_SICI, IT_SUD, LT, LV, NL, NO_1, NO_2, NO_3, NO_4, NO_5, PT, SE_1, SE_2, SE_3, SE_4, SI, SK]
+eval_splits: [val, test]

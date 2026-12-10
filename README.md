@@ -155,6 +155,41 @@ MAE is the mean absolute error in EUR/MWh, over all 45 zones. "Relative" is the 
 
 The relative and spread columns of the two ZoneGAT rows are for seed 0. The three fine-tuned seeds' forecasts, averaged, score 14.26 on test.
 
+## This branch: the best model on the Tschora benchmark
+
+Tschora et al. (2023) forecast day-ahead prices for 35 zones with a graph network and score 2020 and 2021. On this
+branch the best model runs on their setup: their 35 zones (`zones:` in the configs), their years
+(`configs/splits.json`: fit on 2016 to 2018, best epoch on 2019, test 2020 and 2021) and their metrics. Everything
+else is the config of `zonegat_seed{0,1,2}_{fit,finetuned}` on `main`, unchanged: the network, the 50 inputs and the
+monthly fine-tuning. They forecast the Swiss (CH) and British (GB) prices but score only the other 33 zones, and so
+does `scripts/score_tschora.py`, which computes their MAE, sMAPE and CC (their definitions) and the MAE relative to
+last week's price.
+
+The morning weather forecast (`gfs_*`) starts in May 2021 in `zone_features_hourly` v1.4. Version v1.5 fills it for
+every delivery day of 2016 to 2021 from the same NOAA GFS run (00:00 UTC on the day before delivery), downloaded from
+NCAR's archive (dataset d084001), which stores every third forecast hour. Three scripts do this:
+`scripts/fetch_gfs_ncar.py` downloads the points, `scripts/build_gfs_ncar.py` turns them into the hourly zone table
+of `morning_weather_gfs`, and `scripts/add_gfs_ncar_to_zone_features.py` computes the nine columns with the feature
+code of `experiments_windsolar` (`epgnn/data/gfs.py`) and writes v1.5. Every other column, and every value from 2022
+on, equals v1.4's. The six constraint columns are empty in all these years, because that data starts in June 2022.
+
+| Run | Scheme | Test MAE | 2020 | 2021 | sMAPE | CC |
+|---|---|---|---|---|---|---|
+| `tschora_baseline_persistence` | last week's price | 16.23 | 8.32 | 24.16 | 33.0% | 0.791 |
+| their graph network (paper, not rerun) | a new model every 30 days | 10.14 to 10.23 | | | 24.5% | 0.925 |
+| `tschora23_gat_feat` (branch `experiments_tschora`) | the 5 Dec network, a new model every 30 days | 9.82 | 5.04 | 14.62 | 20.2% | 0.929 |
+| `tschora_zonegat_seed{0,1}_fit` | fit once | 12.24 / 11.67 | 4.71 / 4.66 | 19.78 / 18.71 | 21.9% / 21.8% | 0.926 / 0.922 |
+| `tschora_zonegat_seed{0,1}_finetuned` | fine-tuned every month | **8.90 / 8.86** | 4.46 / 4.42 | 13.36 / 13.31 | 18.7% / 18.5% | 0.940 / 0.941 |
+
+MAE in EUR/MWh on their 33 zones, every hour of 2020 and 2021 (578,952 zone-hours). Seed 2's fit scores 10.96;
+its fine-tuned run was still running at this commit. To repeat a run: `python -m epgnn.run
+configs/experiments/tschora_zonegat_seed0_fit.yaml`, then `..._seed0_finetuned.yaml`, then
+`PYTHONPATH=. python scripts/score_tschora.py tschora_zonegat_seed0_finetuned`. The saved runs are in the bucket as
+`model_runs` v1.8 (unpinned; see Step 3). `zone_features_hourly` v1.5 is pinned in `configs/datasets.json`.
+
+Five tests fail on this branch, all for one reason: they look up fixed days of `main`'s validation year (10 July and
+27 October 2024), which are not in this branch's validation year, 2019. The other 16 pass.
+
 ## Experiments on other branches
 
 `main` holds only the final model and the baselines. Every other experiment was moved to its own branch during the cleanup before the report. These are experiments: some of them fed into the final model, and many did not improve on it.
@@ -171,6 +206,7 @@ The relative and spread columns of the two ZoneGAT rows are for seed 0. The thre
 | `experiments_finetune_passes` | 2 or 4 passes per monthly update, three seeds each |
 | `experiments_bestmodel_graph_controls` | Graph controls, to test whether the links help: ZoneGAT (seed 0) on two other graphs, fit once and fine-tuned, with the links switched off and with wrong links (every link replaced by one between zones at least 3 links apart on the real graph, each zone keeping its number of links); and the GAT baseline with its links switched off or rewired at random (until 9 Dec on `main`) |
 | `experiments_tschora` | The model on the zones, years and retraining protocol of Tschora et al. (2023), the closest published GNN work (35 zones, 2020–2021, a new model every 30 days). Also our own test period, retrained every 30 days |
+| `experiments_bestmodel_tschora` | This branch: the best model, its inputs and its monthly fine-tuning on the zones, years and metrics of Tschora et al. (2023), with the morning weather forecast filled in back to 2016 |
 
 ## Detailed code structure
 
